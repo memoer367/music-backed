@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,12 +48,18 @@ public class HealthController {
             result.put("tables", tables);
             result.put("songs", songs);
             result.put("users", users);
+            // 数据库自己的当前时间与会话时区：云端排查"时间差 8 小时"用
+            result.put("dbNow", jdbcTemplate.queryForObject(
+                    "SELECT DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')", String.class));
+            result.put("dbTimeZone", jdbcTemplate.queryForObject(
+                    "SELECT @@session.time_zone", String.class));
         } catch (Exception e) {
             result.put("ok", false);
             result.put("db", false);
             result.put("error", rootMessage(e));
         }
-        result.put("time", LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+        result.put("time", LocalDateTime.now(ZoneId.of("Asia/Shanghai"))
+                .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
         return result;
     }
 

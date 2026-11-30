@@ -20,8 +20,15 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 歌词接口：GET /api/lyric?name=七里香&artist=周杰伦
  * <p>
- * 做法：先用「歌名 + 歌手」在网易云公开搜索接口里找最匹配的一首，再取它的 LRC 歌词原文，
- * 原样返回给前端，由前端解析成 [{time, text}] 并做高亮 / 点击跳转。
+ * 歌词来源有两套，按环境变量 {@code LYRIC_MODE} 选：
+ * <ul>
+ *   <li>{@code auto}（默认，本机开发用）：先网易云（中文歌匹配度最好），拿不到再 LRCLIB</li>
+ *   <li>{@code lrclib}（部署在海外服务器时用）：只用 LRCLIB。网易云搜索接口对海外 IP 会直接
+ *       返回空结果，云端部署后歌词一直显示"没有搜到这首歌的歌词"就是这个原因。</li>
+ *   <li>{@code netease}：只用网易云</li>
+ * </ul>
+ * LRCLIB（https://lrclib.net）是公开的全球歌词库，返回带时间轴的 LRC（syncedLyrics），
+ * 拿不到同步歌词时会把纯文本歌词按歌曲时长平均分配时间轴兜底。
  * <p>
  * 结果放在内存缓存里（最多 300 条），同一首歌不会反复请求外网；数据库没有建表依赖。
  */
@@ -32,7 +39,12 @@ public class LyricsController {
 
     private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+    private static final String LRCLIB_API = "https://lrclib.net/api";
     private static final int CACHE_MAX = 300;
+
+    /** auto | lrclib | netease */
+    private final String sourceMode = System.getenv().getOrDefault("LYRIC_MODE", "auto")
+            .trim().toLowerCase();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newBuilder()
@@ -61,12 +73,7 @@ public class LyricsController {
         if (neteaseId == null && cache.containsKey(cacheKey)) {
             result.put("code", 200);
             result.put("msg", "ok(缓存)");
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("lrc", cache.get(cacheKey));
-            data.put("songName", songName);
-            data.put("artistName", artistName);
-            data.put("neteaseId", null);
-            result.put("data", data);
+            result.put("data", payload(cache.get(cacheKey), songName, artistName, null, "cache"));
             return result;
         }
 
@@ -76,96 +83,96 @@ public class LyricsController {
             return result;
         }
 
-        try {
-            // 1) 没给 id 就先搜一首最匹配的
-            String matchedName = songName;
-            String matchedArtist = artistName;
-            long id;
-            String lrc;
-            if (neteaseId != null && neteaseId > 0) {
-                id = neteaseId;
-                lrc = fetchLrc(id);
-                if (lrc == null || lrc.trim().isEmpty()) {
-                    result.put("code", 404);
-                    result.put("msg", "这首歌暂时没有歌词");
-                    return result;
-                }
-            } else {
-                String keyword = (songName + " " + artistName).trim();
-                JsonNode songs = searchSongs(keyword);
-                if (songs == null || !songs.isArray() || songs.size() == 0) {
-                    result.put("code", 404);
-                    result.put("msg", "没有搜到这首歌的歌词");
-                    return result;
-                }
-                // 按匹配度排序，然后从最匹配的开始试，取第一个真的有歌词的版本
-                // （搜索里经常混着翻唱/MV 版，有的版本没传歌词）
-                List<JsonNode> candidates = orderCandidates(songs, songName, artistName);
-                if (candidates.isEmpty()) {
-                    result.put("code", 404);
-                    result.put("msg", "没有找到匹配的歌词");
-                    return result;
-                }
-                long[] foundId = {0};
-                String[] foundLrc = {null};
-                String[] foundName = {songName};
-                String[] foundArtist = {artistName};
-                for (JsonNode s : candidates) {
-                    long cid = s.path("id").asLong();
-                    if (cid <= 0) {
-                        continue;
-                    }
-                    String text = fetchLrc(cid);
-                    if (text != null && !text.trim().isEmpty()) {
-                        foundId[0] = cid;
-                        foundLrc[0] = text;
-                        foundName[0] = s.path("name").asText(songName);
-                        foundArtist[0] = joinArtistNames(s.path("artists"));
-                        break;
-                    }
-                }
-                if (foundLrc[0] == null) {
-                    result.put("code", 404);
-                    result.put("msg", "这首歌暂时没有歌词");
-                    return result;
-                }
-                id = foundId[0];
-                lrc = foundLrc[0];
-                matchedName = foundName[0];
-                matchedArtist = foundArtist[0];
-            }
+        LyricHit hit = null;
+        String reason = null;
 
-            putCache(cacheKey, lrc);
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("lrc", lrc);
-            data.put("neteaseId", id);
-            data.put("songName", matchedName);
-            data.put("artistName", matchedArtist);
-            result.put("code", 200);
-            result.put("msg", "ok");
-            result.put("data", data);
-        } catch (Exception e) {
-            result.put("code", 500);
-            result.put("msg", "获取歌词失败：" + e.getMessage());
+        // 1) 网易云（国内 IP 命中率最高）
+        if (!"lrclib".equals(sourceMode)) {
+            try {
+                hit = fromNetease(neteaseId, songName, artistName);
+            } catch (Exception e) {
+                reason = "网易云请求异常：" + e.getMessage();
+            }
         }
+
+        // 2) 网易云没结果（或本来就用 lrclib 模式）→ LRCLIB
+        if (hit == null && !"netease".equals(sourceMode) && !songName.isEmpty()) {
+            try {
+                hit = fromLrclib(songName, artistName);
+            } catch (Exception e) {
+                reason = (reason == null ? "" : reason + "；") + "LRCLIB 请求异常：" + e.getMessage();
+            }
+        }
+
+        if (hit == null) {
+            result.put("code", 404);
+            result.put("msg", "没有搜到这首歌的歌词" + (reason == null ? "" : "（" + reason + "）"));
+            return result;
+        }
+
+        putCache(cacheKey, hit.lrc);
+        result.put("code", 200);
+        result.put("msg", "ok");
+        result.put("data", payload(hit.lrc, hit.songName, hit.artistName, hit.neteaseId, hit.source));
         return result;
     }
 
-    // ---------------------------------------------------------------- 内部工具
-
-    private void putCache(String key, String lrc) {
-        if (cache.size() >= CACHE_MAX) {
-            cache.clear();     // 简单粗暴：满了就清空，避免无限涨
-        }
-        cache.put(key, lrc);
+    private Map<String, Object> payload(String lrc, String songName, String artistName,
+                                        Long neteaseId, String source) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("lrc", lrc);
+        data.put("neteaseId", neteaseId);
+        data.put("songName", songName);
+        data.put("artistName", artistName);
+        data.put("source", source);
+        return data;
     }
 
-    private JsonNode searchSongs(String keyword) throws Exception {
+    // ---------------------------------------------------------------- 网易云
+
+    /** 网易云：有 id 直接取歌词，没有就先搜索再逐个试。找不到返回 null（不抛业务异常）。 */
+    private LyricHit fromNetease(Long neteaseId, String songName, String artistName) throws Exception {
+        if (neteaseId != null && neteaseId > 0) {
+            String lrc = fetchNeteaseLrc(neteaseId);
+            if (lrc == null || lrc.trim().isEmpty()) {
+                return null;
+            }
+            return new LyricHit(songName, artistName, lrc, neteaseId, "netease");
+        }
+
+        String keyword = (songName + " " + artistName).trim();
+        JsonNode songs = searchNeteaseSongs(keyword);
+        if (songs == null || !songs.isArray() || songs.size() == 0) {
+            return null;
+        }
+        List<JsonNode> candidates = orderCandidates(songs, songName, artistName);
+        for (JsonNode s : candidates) {
+            long cid = s.path("id").asLong();
+            if (cid <= 0) {
+                continue;
+            }
+            String text = fetchNeteaseLrc(cid);
+            if (text != null && !text.trim().isEmpty()) {
+                return new LyricHit(s.path("name").asText(songName),
+                        joinArtistNames(s.path("artists")), text, cid, "netease");
+            }
+        }
+        return null;
+    }
+
+    private JsonNode searchNeteaseSongs(String keyword) throws Exception {
         String url = "https://music.163.com/api/search/get?s="
                 + URLEncoder.encode(keyword, StandardCharsets.UTF_8)
                 + "&type=1&offset=0&limit=10";
         JsonNode root = objectMapper.readTree(get(url));
         return root.path("result").path("songs");
+    }
+
+    private String fetchNeteaseLrc(long id) throws Exception {
+        String url = "https://music.163.com/api/song/lyric?id=" + id + "&lv=-1&kv=-1&tv=-1";
+        JsonNode root = objectMapper.readTree(get(url));
+        JsonNode lrc = root.path("lrc").path("lyric");
+        return lrc.isMissingNode() ? null : lrc.asText("");
     }
 
     /**
@@ -180,7 +187,7 @@ public class LyricsController {
         String wantName = normalize(songName);
         String wantArtist = normalize(artistName);
 
-        List<Object[]> scored = new ArrayList<>();   // {score, index, node}
+        List<Object[]> scored = new ArrayList<>();   // {score, node}
         int index = 0;
         for (JsonNode s : songs) {
             String n = normalize(s.path("name").asText(""));
@@ -213,11 +220,138 @@ public class LyricsController {
         return list;
     }
 
-    private String fetchLrc(long id) throws Exception {
-        String url = "https://music.163.com/api/song/lyric?id=" + id + "&lv=-1&kv=-1&tv=-1";
-        JsonNode root = objectMapper.readTree(get(url));
-        JsonNode lrc = root.path("lrc").path("lyric");
-        return lrc.isMissingNode() ? null : lrc.asText("");
+    // ---------------------------------------------------------------- LRCLIB
+
+    private LyricHit fromLrclib(String songName, String artistName) throws Exception {
+        // 1) 按歌名搜索，再在结果里挑「歌手对得上 + 简体优先」的那一版
+        LyricHit hit = lrclibSearch(songName, artistName);
+        if (hit != null) {
+            return hit;
+        }
+        // 2) 精确查询兜底（LRCLIB 的 /get 是专辑级精确匹配）
+        return lrclibGet(songName, artistName);
+    }
+
+    private LyricHit lrclibGet(String songName, String artistName) throws Exception {
+        StringBuilder url = new StringBuilder(LRCLIB_API).append("/get?track_name=").append(enc(songName));
+        if (!artistName.isEmpty()) {
+            url.append("&artist_name=").append(enc(artistName));
+        }
+        JsonNode root = getJsonOrNull(url.toString());
+        if (root == null || root.isArray()) {
+            return null;
+        }
+        return toLyricHit(root, songName, artistName);
+    }
+
+    /**
+     * 按歌名搜索，再从结果里挑最合适的一版：
+     * 歌名必须完全一致（避免"当你"配到"当我"），然后歌手对得上优先、简体优先。
+     * LRCLIB 同一首歌常有多个版本（原唱/翻唱、繁体/简体），这里负责挑出体验最好的那条。
+     */
+    private LyricHit lrclibSearch(String songName, String artistName) throws Exception {
+        String url = LRCLIB_API + "/search?track_name=" + enc(songName);
+        JsonNode arr = getJsonOrNull(url);
+        if (arr == null || !arr.isArray() || arr.size() == 0) {
+            System.out.println("[歌词] LRCLIB 搜索无结果：" + songName + " / " + artistName);
+            return null;
+        }
+        String wantName = normalize(songName);
+        String wantArtist = artistKey(artistName);
+
+        LyricHit best = null;
+        int bestScore = Integer.MIN_VALUE;
+        for (JsonNode it : arr) {
+            if (!normalize(it.path("trackName").asText("")).equals(wantName)) {
+                continue;
+            }
+            String lrc = pickLrc(it);
+            if (lrc == null) {
+                continue;
+            }
+            String itemArtist = artistKey(it.path("artistName").asText(""));
+            boolean synced = it.hasNonNull("syncedLyrics")
+                    && !it.path("syncedLyrics").asText("").trim().isEmpty();
+            int score = 0;
+            // 歌手对得上是第一优先级：宁可繁体，也不能张冠李戴
+            if (!itemArtist.isEmpty() && !wantArtist.isEmpty()
+                    && (itemArtist.contains(wantArtist) || wantArtist.contains(itemArtist))) {
+                score += 200;
+            }
+            // 简体优先：LRCLIB 里同一首歌常同时有繁体版和简体版，大陆用户看简体更顺
+            int trad = tradCount(lrc);
+            if (trad <= 2) {
+                score += 100;
+            } else if (trad > 20) {
+                score -= 100;
+            }
+            if (synced) {
+                score += 5;
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = new LyricHit(it.path("trackName").asText(songName),
+                        it.path("artistName").asText(artistName), lrc, null, "lrclib");
+            }
+        }
+        return best;
+    }
+
+    private LyricHit toLyricHit(JsonNode node, String songName, String artistName) {
+        String lrc = pickLrc(node);
+        if (lrc == null) {
+            return null;
+        }
+        return new LyricHit(node.path("trackName").asText(songName),
+                node.path("artistName").asText(artistName), lrc, null, "lrclib");
+    }
+
+    /** 优先同步歌词；只有纯文本时按歌曲时长平均铺一条时间轴兜底。 */
+    private String pickLrc(JsonNode node) {
+        if (node == null) {
+            return null;
+        }
+        String synced = node.path("syncedLyrics").asText("");
+        if (!synced.trim().isEmpty()) {
+            return synced;
+        }
+        String plain = node.path("plainLyrics").asText("");
+        if (plain.trim().isEmpty()) {
+            return null;
+        }
+        double duration = node.path("duration").asDouble(0);
+        return synthLrc(plain, duration);
+    }
+
+    /** 把纯文本歌词按时间平均分配成 LRC，保证前端"高亮 + 点击跳转"的解析逻辑照样能用。 */
+    private String synthLrc(String plain, double duration) {
+        List<String> lines = new ArrayList<>();
+        for (String line : plain.split("\r?\n")) {
+            String t = line.trim();
+            if (!t.isEmpty() && !t.startsWith("[")) {
+                lines.add(t);
+            }
+        }
+        if (lines.isEmpty()) {
+            return null;
+        }
+        double total = duration > 20 ? duration : lines.size() * 4.0;
+        double step = total / lines.size();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < lines.size(); i++) {
+            double t = step * i;
+            sb.append(String.format("[%02d:%05.2f]", (int) (t / 60), t % 60)).append(lines.get(i)).append('\n');
+        }
+        return sb.toString();
+    }
+
+    // ---------------------------------------------------------------- 内部工具
+
+    private void putCache(String key, String lrc) {
+        if (cache.size() >= CACHE_MAX) {
+            cache.clear();     // 简单粗暴：满了就清空，避免无限涨
+        }
+        cache.put(key, lrc);
     }
 
     private String get(String url) throws Exception {
@@ -232,12 +366,72 @@ public class LyricsController {
         return response.body() == null ? "" : response.body();
     }
 
+    /** 4xx 直接当"没有"返回 null，不抛异常（LRCLIB 查不到歌时就是 404 + 一小段 JSON）。 */
+    private JsonNode getJsonOrNull(String url) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(Duration.ofSeconds(12))
+                .header("User-Agent", UA + " music-app/1.0")
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() >= 400) {
+            return null;
+        }
+        String body = response.body();
+        if (body == null || body.trim().isEmpty()) {
+            return null;
+        }
+        return objectMapper.readTree(body);
+    }
+
+    private String enc(String s) {
+        return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
+    }
+
     private String normalize(String s) {
         return s == null ? "" : s.toLowerCase()
                 .replace(" ", "")
                 .replace("　", "")
                 .replace("(", "（").replace(")", "）")
                 .trim();
+    }
+
+    /** 歌手名里常见的繁体字（用来把「周杰倫」和「周杰伦」当成同一个人） */
+    private static final String ARTIST_TRAD = "倫傑陳張劉黃楊羅葉許鄭謝鄧鍾譚溫盧蕭蘇賴嚴歐馮韓龍鳳萬齊喬顏顧龔龐賈費賀釋麗瑋潔靜";
+    private static final String ARTIST_SIMP = "伦杰陈张刘黄杨罗叶许郑谢邓钟谭温卢萧苏赖严欧冯韩龙凤万齐乔颜顾龚庞贾费贺释丽玮洁静";
+
+    /** 歌手名归一化：去空格 + 繁体转简体，便于判断两条记录是不是同一个歌手 */
+    private String artistKey(String s) {
+        String n = normalize(s);
+        if (n.isEmpty()) {
+            return n;
+        }
+        StringBuilder sb = new StringBuilder(n.length());
+        for (int i = 0; i < n.length(); i++) {
+            char c = n.charAt(i);
+            int p = ARTIST_TRAD.indexOf(c);
+            sb.append(p >= 0 ? ARTIST_SIMP.charAt(p) : c);
+        }
+        return sb.toString();
+    }
+
+    /** 歌词里常见的繁体字（只放"只有繁体才会出现的字"，避免简体误判） */
+    private static final String TRAD_CHARS = "們這時對個來為開關學電線灣點聲會裡麼愛戀憶夢誰讓經過還與從發現實處無話語說請謝錯邊遠進見場業樣種車東馬鳥魚龍風雲頭頁題顏願類體驗驚劇認識記許談論證據變轉達運動結束緣寫給聽讀書畫圖館網絡腦軟該於卻曾尋丟擁親淚溫暖陽陰離飛翔翅膀靜鬧獨寂寞幸傷樂痛堅強脆懼絕待隨屬繫妳嗎沒嗎";
+
+    /** 数一段歌词里有多少个繁体字，用来在多个版本里挑简体版 */
+    private int tradCount(String s) {
+        if (s == null || s.isEmpty()) {
+            return 0;
+        }
+        int n = 0;
+        for (int i = 0; i < s.length(); i++) {
+            if (TRAD_CHARS.indexOf(s.charAt(i)) >= 0) {
+                n++;
+            }
+        }
+        return n;
     }
 
     private String joinArtistNames(JsonNode artists) {
@@ -255,5 +449,22 @@ public class LyricsController {
             }
         }
         return sb.toString();
+    }
+
+    /** 一次歌词检索的结果 */
+    private static final class LyricHit {
+        final String songName;
+        final String artistName;
+        final String lrc;
+        final Long neteaseId;
+        final String source;
+
+        LyricHit(String songName, String artistName, String lrc, Long neteaseId, String source) {
+            this.songName = songName;
+            this.artistName = artistName;
+            this.lrc = lrc;
+            this.neteaseId = neteaseId;
+            this.source = source;
+        }
     }
 }

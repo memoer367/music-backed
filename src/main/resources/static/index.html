@@ -261,6 +261,19 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
+
+        /* 联网搜索结果里的「试听片段」角标：iTunes 只提供 30 秒试听 */
+        .preview-tag {
+            display: inline-block;
+            margin-left: 6px;
+            padding: 1px 6px;
+            border-radius: 9px;
+            font-size: 11px;
+            font-weight: 400;
+            color: #fff;
+            background: linear-gradient(135deg, #ff7a8a, #ff4d6d);
+            vertical-align: middle;
+        }
         .song-item-meta {
             font-size: 12px;
             opacity: 0.78;
@@ -1385,7 +1398,7 @@
                     </div>
                     <div v-for="song in searchResults" :key="song.neteaseId" class="song-item">
                         <div class="song-item-info">
-                            <div class="song-item-title">{{ song.songName }}</div>
+                            <div class="song-item-title">{{ song.songName }}<span v-if="song.preview" class="preview-tag">试听片段</span></div>
                             <div class="song-item-meta">
                                 {{ song.artistName }}
                                 <span v-if="song.album"> · 《{{ song.album }}》</span>
@@ -1973,13 +1986,34 @@
             };
 
             // 把联网搜到的歌写入数据库，拿到真实 song_id
-            const ensureSongImported = (song) => {
-                return axios.post('/api/song/import', {
-                    songName: song.songName,
-                    artistName: song.artistName,
-                    audioUrl: song.audioUrl,
-                    coverUrl: song.coverUrl || ''
+            // 只有曲库信息、没有音源的歌（国内镜像搜到的）先调 /api/song/resolve 补一个 iTunes 试听地址
+            const resolveAudio = (song) => {
+                if (!song || song.audioUrl) {
+                    return Promise.resolve(song);
+                }
+                return axios.get('/api/song/resolve', {
+                    params: { name: song.songName, artist: song.artistName }
                 }).then(res => {
+                    const d = res.data || {};
+                    if (d.code === 200 && d.audioUrl) {
+                        song.audioUrl = d.audioUrl;
+                        song.preview = true;
+                        if (!song.coverUrl && d.coverUrl) {
+                            song.coverUrl = d.coverUrl;
+                        }
+                        return song;
+                    }
+                    throw new Error(d.msg || '没有找到可播放的音源');
+                });
+            };
+
+            const ensureSongImported = (song) => {
+                return resolveAudio(song).then(s => axios.post('/api/song/import', {
+                    songName: s.songName,
+                    artistName: s.artistName,
+                    audioUrl: s.audioUrl,
+                    coverUrl: s.coverUrl || ''
+                })).then(res => {
                     const id = res.data && res.data.songId;
                     if (!id) {
                         throw new Error((res.data && res.data.msg) || '入库失败');
@@ -1992,10 +2026,13 @@
             const playSearchSong = (song) => {
                 if (!song) return;
                 ensureSongImported(song).then(realId => {
+                    if (song.preview) {
+                        showToast('iTunes 试听片段，约 30 秒');
+                    }
                     playSong({ ...song, songId: realId });
                 }).catch(err => {
                     console.error('联网歌曲入库失败:', err);
-                    showToast('该歌曲无法入库，请换一首试试', 'error');
+                    showToast(err.message || '该歌曲暂时没有可播放的音源，换一首试试', 'error');
                 });
             };
 

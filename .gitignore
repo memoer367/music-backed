@@ -36,3 +36,8 @@ build/
 
 ### Mac OS ###
 .DS_Store
+### 本地运行产物（不要提交） ###
+uploads/
+public-url.txt
+serveo-register.txt
+*.log

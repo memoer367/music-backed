@@ -3,44 +3,53 @@
 <head>
     <meta charset="UTF-8">
     <title>仿QQ音乐播放器</title>
-    <!-- 引入 Vue3 和 Axios -->
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
-    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <!-- 引入 Vue3 和 Axios（用本地文件，避免 CDN 被墙/加载失败，导致页面把 {{ }} 原样显示出来） -->
+    <script src="js/vue.global.js"></script>
+    <script src="js/axios.min.js"></script>
     <style>
+        * {
+            box-sizing: border-box;
+        }
         body {
-            background: #1e1e1e;
-            color: #fff;
+            background: #f4f5f7;
+            color: #333;
             font-family: 'Microsoft YaHei', sans-serif;
             display: flex;
             justify-content: center;
             align-items: center;
-            height: 100vh;
+            min-height: 100vh;
             margin: 0;
+            padding: 20px;
         }
         .player {
-            width: 850px;
-            background: #2c2c2c;
+            width: 920px;
+            max-width: 100%;
+            background: #ffffff;
             border-radius: 20px;
-            display: flex;
             padding: 30px;
-            box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+            box-shadow: 0 12px 36px rgba(0,0,0,0.12);
             position: relative;
         }
-        /* 左侧封面 */
+        .player-main {
+            display: flex;
+            gap: 30px;
+        }
+        /* 左侧封面与控制区 */
         .left-panel {
-            width: 350px;
+            width: 330px;
+            flex-shrink: 0;
             text-align: center;
-            border-right: 1px solid #444;
+            border-right: 1px solid #ececec;
             padding-right: 30px;
         }
         .cover-container {
-            width: 250px;
-            height: 250px;
+            width: 240px;
+            height: 240px;
             margin: 0 auto;
             border-radius: 50%;
-            background: #111; /* 模拟黑胶唱片底色 */
+            background: #f0f0f0;
             padding: 10px;
-            box-shadow: 0 0 20px rgba(49, 194, 124, 0.2);
+            box-shadow: 0 0 20px rgba(49, 194, 124, 0.25);
         }
         .cover {
             width: 100%;
@@ -57,10 +66,10 @@
             100% { transform: rotate(360deg); }
         }
         .song-info { margin-top: 20px; }
-        .song-title { font-size: 22px; color: #31c27c; font-weight: bold; margin-bottom: 5px;}
-        .song-artist { color: #aaa; font-size: 16px;}
+        .song-title { font-size: 22px; color: #31c27c; font-weight: bold; margin-bottom: 5px; }
+        .song-artist { color: #888; font-size: 16px; }
 
-        /* 播放控制区（进度条 + 播放/暂停） */
+        /* 播放控制区 */
         .player-controls { margin-top: 18px; }
         .progress-row {
             display: flex;
@@ -69,7 +78,7 @@
         }
         .time {
             font-size: 12px;
-            color: #aaa;
+            color: #999;
             min-width: 36px;
             text-align: center;
         }
@@ -79,7 +88,7 @@
             appearance: none;
             height: 6px;
             border-radius: 3px;
-            background: #444;
+            background: #e8e8e8;
             outline: none;
             cursor: pointer;
         }
@@ -100,37 +109,272 @@
             cursor: pointer;
             border: none;
         }
+        .control-actions {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            margin-top: 14px;
+        }
         .play-btn {
-            margin-top: 12px;
-            padding: 9px 32px;
+            padding: 9px 24px;
         }
 
-        /* 右侧歌单 */
+        /* 右侧多视图区 */
         .right-panel {
             flex: 1;
-            padding-left: 30px;
-            max-height: 400px;
-            overflow-y: auto;
-        }
-        .right-panel h2 { margin-top: 0; font-size: 18px; color: #ddd; border-bottom: 1px solid #444; padding-bottom: 10px;}
-        .song-item {
-            padding: 12px 15px;
-            border-radius: 8px;
-            margin-bottom: 5px;
-            cursor: pointer;
-            transition: all 0.3s;
+            min-width: 0;
             display: flex;
-            justify-content: space-between;
+            flex-direction: column;
+            max-height: 430px;
         }
-        .song-item:hover {
-            background: #3a3a3a;
+        .nav-tabs {
+            display: flex;
+            gap: 10px;
+            border-bottom: 1px solid #ececec;
+            padding-bottom: 12px;
+            margin-bottom: 12px;
         }
-        .song-item.active {
+        .tab-btn {
+            padding: 8px 16px;
+            border-radius: 20px;
+            background: #f0f0f0;
+            color: #555;
+            font-size: 14px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .tab-btn:hover {
+            background: #e4e4e4;
+            color: #333;
+        }
+        .tab-btn.active {
             background: #31c27c;
             color: #fff;
             font-weight: bold;
         }
-        .song-item .artist { font-size: 12px; opacity: 0.8; }
+        .tab-btn.fav-tab.active {
+            background: #ff5c5c;
+        }
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .panel-header h2 {
+            margin: 0;
+            font-size: 16px;
+            color: #333;
+        }
+        .refresh-btn {
+            padding: 4px 12px;
+            font-size: 12px;
+            background: #f0f0f0;
+            color: #555;
+            border-radius: 14px;
+        }
+        .refresh-btn:hover {
+            background: #e4e4e4;
+            color: #333;
+        }
+        .list-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+        .empty-state {
+            color: #888;
+            text-align: center;
+            margin-top: 60px;
+            font-size: 14px;
+        }
+        /* ==================== 歌词界面 ==================== */
+        .lyrics-wrap {
+            flex: 1;
+            overflow-y: auto;
+            padding: 30px 10px 60px;
+            scroll-behavior: smooth;
+            text-align: center;
+            mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%);
+            -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%);
+        }
+        .lyric-line {
+            padding: 9px 12px;
+            font-size: 15px;
+            line-height: 1.5;
+            color: #999;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: color 0.25s, transform 0.25s, background 0.25s;
+            transform-origin: center;
+        }
+        .lyric-line:hover {
+            color: var(--accent);
+            background: var(--hover);
+        }
+        .lyric-line.active {
+            color: var(--accent);
+            font-weight: 600;
+            font-size: 18px;
+            transform: scale(1.04);
+        }
+        .lyric-time {
+            font-size: 11px;
+            color: #bbb;
+            margin-right: 6px;
+            font-variant-numeric: tabular-nums;
+        }
+        .lyric-line.active .lyric-time { color: var(--accent); }
+        .lyrics-hint {
+            color: #999;
+            font-size: 13px;
+            margin-top: 40px;
+        }
+        .song-item {
+            padding: 12px 14px;
+            border-radius: 10px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            background: #f6f7f9;
+        }
+        .song-item:hover {
+            background: #ecf4f0;
+        }
+        .song-item.active {
+            background: #31c27c;
+            color: #fff;
+        }
+        .song-item-info {
+            min-width: 0;
+            flex: 1;
+        }
+        .song-item-title {
+            font-size: 15px;
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .song-item-meta {
+            font-size: 12px;
+            opacity: 0.78;
+            margin-top: 3px;
+        }
+        .item-actions {
+            display: flex;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .mini-btn {
+            padding: 5px 12px;
+            font-size: 12px;
+            border-radius: 16px;
+            border: none;
+            color: #fff;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .mini-btn.play {
+            background: #31c27c;
+        }
+        .mini-btn.play:hover {
+            background: #28a76a;
+        }
+        .song-item.active .mini-btn.play {
+            background: rgba(0, 0, 0, 0.25);
+        }
+        .mini-btn.danger {
+            background: #b8b8b8;
+        }
+        .mini-btn.danger:hover {
+            background: #e04848;
+        }
+        .mini-btn.fav {
+            background: #ff5c5c;
+        }
+        .mini-btn.fav:hover {
+            background: #e04848;
+        }
+        .mini-btn.fav.off {
+            background: #b5b5b5;
+        }
+        .mini-btn.fav.off:hover {
+            background: #c9c9c9;
+        }
+
+        /* 联网搜索 */
+        .search-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .search-input {
+            flex: 1;
+            min-width: 0;
+            padding: 9px 14px;
+            border-radius: 20px;
+            border: 1px solid #ddd;
+            background: #fff;
+            color: #333;
+            font-size: 14px;
+            outline: none;
+        }
+        .search-input:focus {
+            border-color: #31c27c;
+        }
+        .search-btn {
+            padding: 9px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+        .search-btn:disabled {
+            background: #b5b5b5;
+            cursor: not-allowed;
+        }
+        .search-tip {
+            font-size: 12px;
+            color: #999;
+            line-height: 1.6;
+            margin-bottom: 8px;
+        }
+
+        /* 评论区 */
+        .comment-section {
+            margin-top: 24px;
+            border-top: 1px solid #ececec;
+            padding-top: 16px;
+        }
+        .comment-input-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        .comment-input-row input {
+            flex: 1;
+            padding: 9px 12px;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            background: #fff;
+            color: #333;
+            outline: none;
+        }
+        .comment-input-row input:focus {
+            border-color: #31c27c;
+        }
+        .comment-item {
+            margin-bottom: 10px;
+            font-size: 14px;
+            background: #f6f7f9;
+            padding: 8px 12px;
+            border-radius: 8px;
+        }
 
         button {
             padding: 10px 25px;
@@ -138,72 +382,1064 @@
             color: white;
             border: none;
             border-radius: 25px;
-            font-size: 16px;
+            font-size: 15px;
             cursor: pointer;
-            transition: 0.3s;
+            transition: 0.25s;
         }
         button:hover { background: #28a76a; }
+
+        /* 顶部轻提示 */
+        .toast {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            background: rgba(49, 194, 124, 0.95);
+            color: #fff;
+            padding: 10px 18px;
+            border-radius: 10px;
+            font-size: 14px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+            z-index: 999;
+        }
+        .toast.error {
+            background: rgba(255, 92, 92, 0.95);
+        }
+
+        /* ==================== 主题变量：设置面板里切换背景/字号时改这里 ==================== */
+        :root {
+            --bg: #f4f5f7;          /* 页面背景 */
+            --panel: #ffffff;       /* 卡片背景 */
+            --soft: #f6f7f9;        /* 次级块背景（歌曲项、标签） */
+            --hover: #ecf4f0;       /* 悬停背景 */
+            --text: #333333;        /* 主文字 */
+            --sub: #888888;         /* 次要文字 */
+            --line: #ececec;        /* 分割线 / 边框 */
+            --accent: #31c27c;      /* 主题绿 */
+            --accent-d: #28a76a;
+            --fs: 1;                /* 字号倍数 */
+        }
+        /* 暖阳主题 */
+        body[data-theme="warm"] {
+            --bg: #fdf6ec; --panel: #fffaf3; --soft: #faf0e2; --hover: #f6e6cf;
+            --text: #4a3b2a; --sub: #8c7a66; --line: #f0e2cf;
+        }
+        /* 薄荷主题 */
+        body[data-theme="mint"] {
+            --bg: #eaf7f1; --panel: #f7fffb; --soft: #eefaf4; --hover: #d9f2e6;
+            --text: #2f4f43; --sub: #6b8f80; --line: #d6ece1;
+        }
+        /* 深色主题 */
+        body[data-theme="dark"] {
+            --bg: #15171a; --panel: #22252a; --soft: #2b2f35; --hover: #343a41;
+            --text: #e8e8e8; --sub: #9aa0a6; --line: #34383e;
+        }
+
+        /* 把原先写死的颜色改成变量，主题切换才会生效（后写的同权重规则会覆盖前面的） */
+        body { background: var(--bg); color: var(--text); font-size: calc(14px * var(--fs)); }
+        .player { background: var(--panel); }
+        .left-panel { border-right-color: var(--line); }
+        .nav-tabs { border-bottom-color: var(--line); }
+        .comment-section { border-top-color: var(--line); }
+        .song-title { color: var(--accent); font-size: calc(22px * var(--fs)); }
+        .song-artist { color: var(--sub); font-size: calc(16px * var(--fs)); }
+        .panel-header h2 { color: var(--text); font-size: calc(16px * var(--fs)); }
+        .empty-state { color: var(--sub); }
+        .time { color: var(--sub); }
+        .progress-bar { background: var(--line); }
+        .song-item { background: var(--soft); }
+        .song-item:hover { background: var(--hover); }
+        .song-item-title { font-size: calc(15px * var(--fs)); }
+        .song-item-meta { font-size: calc(12px * var(--fs)); }
+        .nav-tabs .tab-btn { background: var(--soft); color: var(--sub); font-size: calc(14px * var(--fs)); }
+        .nav-tabs .tab-btn:hover { background: var(--hover); color: var(--text); }
+        .nav-tabs .tab-btn.active { background: var(--accent); color: #fff; }
+        .nav-tabs .tab-btn.fav-tab.active { background: #ff5c5c; }
+        .refresh-btn { background: var(--soft); color: var(--sub); }
+        .refresh-btn:hover { background: var(--hover); color: var(--text); }
+        .comment-item { background: var(--soft); }
+        .search-input, .comment-input-row input {
+            background: var(--panel); color: var(--text); border-color: var(--line);
+        }
+
+        /* ==================== 顶部用户栏 ==================== */
+        .user-bar {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+            font-size: 13px;
+            color: var(--sub);
+        }
+        .user-bar .u-name { color: var(--text); font-weight: bold; }
+        .bar-btn {
+            padding: 5px 13px;
+            font-size: 12px;
+            border-radius: 14px;
+            background: var(--soft);
+            color: var(--sub);
+        }
+        .bar-btn:hover { background: var(--hover); color: var(--text); }
+
+        /* ==================== 登录 / 注册 遮罩 ==================== */
+        .auth-mask {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            padding: 20px;
+        }
+        .auth-card {
+            width: 360px;
+            max-width: 100%;
+            background: var(--panel);
+            border-radius: 20px;
+            padding: 28px 26px 24px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+        }
+        .auth-logo { font-size: 34px; text-align: center; }
+        .auth-title {
+            margin: 6px 0 4px;
+            text-align: center;
+            font-size: calc(19px * var(--fs));
+            color: var(--text);
+        }
+        .auth-sub {
+            margin: 0 0 18px;
+            text-align: center;
+            font-size: 12px;
+            color: var(--sub);
+        }
+        .auth-tabs {
+            display: flex;
+            gap: 8px;
+            background: var(--soft);
+            padding: 4px;
+            border-radius: 12px;
+            margin-bottom: 16px;
+        }
+        .auth-tab {
+            flex: 1;
+            text-align: center;
+            padding: 8px 0;
+            border-radius: 9px;
+            font-size: 14px;
+            color: var(--sub);
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .auth-tab.active {
+            background: var(--panel);
+            color: var(--accent);
+            font-weight: bold;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+        .auth-input {
+            width: 100%;
+            padding: 11px 14px;
+            margin-bottom: 10px;
+            border-radius: 10px;
+            border: 1px solid var(--line);
+            background: var(--panel);
+            color: var(--text);
+            font-size: 14px;
+            outline: none;
+        }
+        .auth-input:focus { border-color: var(--accent); }
+        .auth-btn {
+            width: 100%;
+            padding: 12px 0;
+            border-radius: 12px;
+            font-size: 15px;
+            margin-top: 4px;
+        }
+        .auth-btn:disabled { background: #b5b5b5; cursor: not-allowed; }
+        .auth-error {
+            margin-top: 10px;
+            font-size: 12px;
+            color: #e04848;
+            text-align: center;
+            min-height: 16px;
+        }
+        /* 验证码一行：输入框 + 获取验证码按钮 */
+        .code-row {
+            display: flex;
+            gap: 8px;
+        }
+        .code-row .auth-input {
+            flex: 1;
+            min-width: 0;
+        }
+        .code-btn {
+            flex: 0 0 108px;
+            padding: 11px 0;
+            font-size: 13px;
+            border-radius: 10px;
+            background: var(--accent);
+            color: #fff;
+            margin-bottom: 10px;
+        }
+        .code-btn:hover { background: var(--accent-d); }
+        .code-btn:disabled {
+            background: #b5b5b5;
+            cursor: not-allowed;
+        }
+
+        /* ==================== 设置面板 ==================== */
+        .settings-mask {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1900;
+            padding: 20px;
+        }
+        .settings-card {
+            width: 420px;
+            max-width: 100%;
+            background: var(--panel);
+            border-radius: 18px;
+            padding: 22px 24px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+            max-height: 86vh;
+            overflow-y: auto;
+        }
+        .settings-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 18px;
+        }
+        .settings-head h3 { margin: 0; font-size: 16px; color: var(--text); }
+        .close-x {
+            background: transparent;
+            color: var(--sub);
+            padding: 0 6px;
+            font-size: 16px;
+            border-radius: 8px;
+        }
+        .close-x:hover { background: transparent; color: var(--text); }
+        .setting-group { margin-bottom: 20px; }
+        .setting-label { font-size: 13px; color: var(--sub); margin-bottom: 10px; }
+        .theme-list { display: flex; flex-wrap: wrap; gap: 10px; }
+        .theme-item {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            padding: 8px 12px;
+            border-radius: 12px;
+            border: 2px solid var(--line);
+            font-size: 13px;
+            color: var(--text);
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .theme-item.active { border-color: var(--accent); }
+        .theme-dot {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 1px solid rgba(0, 0, 0, 0.15);
+        }
+        .fs-list { display: flex; gap: 8px; }
+        .fs-btn {
+            flex: 1;
+            padding: 9px 0;
+            font-size: 13px;
+            border-radius: 10px;
+            background: var(--soft);
+            color: var(--sub);
+        }
+        .fs-btn:hover { background: var(--hover); color: var(--text); }
+        .fs-btn.active { background: var(--accent); color: #fff; }
+        .settings-foot {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            margin-top: 6px;
+        }
+
+        /* ============================================================
+           视觉美化 · 第二版（参考网易云 / QQ 音乐桌面版的卡片风格）
+           全部用主题变量写，切换浅色/暖阳/薄荷/深色 + 字号依然生效
+           ============================================================ */
+        button, input { font-family: inherit; }
+        button:disabled { opacity: 0.62; cursor: not-allowed; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            padding: 28px 24px 44px;
+            background:
+                radial-gradient(1100px 520px at 6% -10%, rgba(49, 194, 124, 0.17), transparent 62%),
+                radial-gradient(900px 470px at 104% 4%, rgba(96, 112, 255, 0.13), transparent 58%),
+                var(--bg);
+            background-attachment: fixed;
+            transition: background 0.35s ease, color 0.3s ease;
+        }
+
+        /* 主卡片 */
+        .player {
+            width: 1060px;
+            border-radius: 26px;
+            padding: 26px 28px 22px;
+            border: 1px solid var(--line);
+            box-shadow: 0 26px 70px rgba(24, 32, 45, 0.13), 0 2px 8px rgba(24, 32, 45, 0.05);
+        }
+        body[data-theme="dark"] .player {
+            box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.03);
+        }
+        .left-panel {
+            width: 322px;
+            padding-right: 26px;
+        }
+
+        /* 唱片封面：外圈渐变光环 + 悬停放大 */
+        .cover-container {
+            width: 234px;
+            height: 234px;
+            padding: 9px;
+            border-radius: 50%;
+            background: conic-gradient(from 210deg,
+                rgba(49, 194, 124, 0.42), rgba(96, 112, 255, 0.34), rgba(255, 156, 92, 0.28),
+                rgba(49, 194, 124, 0.42));
+            box-shadow: 0 18px 44px rgba(49, 194, 124, 0.26), inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+            transition: transform 0.4s ease, box-shadow 0.4s ease;
+        }
+        .cover-container:hover {
+            transform: scale(1.015);
+            box-shadow: 0 22px 52px rgba(49, 194, 124, 0.32), inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+        }
+        .cover {
+            box-shadow: inset 0 0 0 8px rgba(0, 0, 0, 0.06);
+        }
+
+        .song-info { margin-top: 22px; }
+        .song-title {
+            font-size: calc(21px * var(--fs));
+            letter-spacing: 0.3px;
+            margin-bottom: 6px;
+            background: linear-gradient(118deg, var(--accent), var(--accent-d) 72%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .song-artist {
+            font-size: calc(13.5px * var(--fs));
+            letter-spacing: 0.2px;
+            opacity: 0.9;
+        }
+
+        /* 进度条 */
+        .progress-row { gap: 12px; }
+        .progress-bar {
+            height: 5px;
+            border-radius: 999px;
+            transition: height 0.18s ease;
+        }
+        .progress-bar:hover { height: 7px; }
+        .progress-bar::-webkit-slider-thumb {
+            box-shadow: 0 0 0 3px rgba(49, 194, 124, 0.18), 0 2px 6px rgba(0, 0, 0, 0.18);
+        }
+        .time { font-variant-numeric: tabular-nums; font-size: calc(11.5px * var(--fs)); }
+
+        /* 播放 / 收藏 / 下载 */
+        .control-actions { gap: 9px; flex-wrap: wrap; margin-top: 16px; }
+        .play-btn {
+            flex: 1;
+            min-width: 92px;
+            padding: 10px 12px;
+            border-radius: 13px;
+            font-size: calc(13.5px * var(--fs));
+            font-weight: 600;
+            letter-spacing: 0.2px;
+            background: linear-gradient(135deg, var(--accent), var(--accent-d));
+            box-shadow: 0 10px 22px rgba(49, 194, 124, 0.28);
+        }
+        .play-btn:hover {
+            background: linear-gradient(135deg, var(--accent-d), var(--accent));
+            transform: translateY(-1px);
+            box-shadow: 0 14px 26px rgba(49, 194, 124, 0.34);
+        }
+        .down-btn {
+            background: linear-gradient(135deg, #5b8cff, #3f6ae0);
+            box-shadow: 0 10px 22px rgba(63, 106, 224, 0.26);
+        }
+        .down-btn:hover {
+            background: linear-gradient(135deg, #3f6ae0, #5b8cff);
+            box-shadow: 0 14px 26px rgba(63, 106, 224, 0.32);
+        }
+
+        /* 右侧面板 */
+        .right-panel { max-height: 486px; }
+        .nav-tabs {
+            flex-wrap: wrap;
+            gap: 8px;
+            border-bottom: none;
+            padding-bottom: 0;
+            margin-bottom: 14px;
+        }
+        .tab-btn {
+            padding: 7px 14px;
+            border-radius: 999px;
+            border: 1px solid var(--line);
+            background: var(--panel);
+            color: var(--sub);
+            font-size: calc(13px * var(--fs));
+            white-space: nowrap;
+            transition: all 0.2s ease;
+        }
+        .nav-tabs .tab-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+            transform: translateY(-1px);
+        }
+        .nav-tabs .tab-btn.active {
+            border-color: transparent;
+            color: #fff;
+            background: linear-gradient(135deg, var(--accent), var(--accent-d));
+            box-shadow: 0 8px 18px rgba(49, 194, 124, 0.30);
+        }
+        .nav-tabs .tab-btn.fav-tab.active {
+            background: linear-gradient(135deg, #ff7a7a, #ff5c5c);
+            box-shadow: 0 8px 18px rgba(255, 92, 92, 0.28);
+        }
+
+        .panel-header h2 {
+            font-size: calc(15px * var(--fs));
+            letter-spacing: 0.2px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .panel-header h2::before {
+            content: '';
+            width: 4px;
+            height: 15px;
+            border-radius: 3px;
+            background: linear-gradient(180deg, var(--accent), var(--accent-d));
+            flex-shrink: 0;
+        }
+        .header-actions { display: flex; align-items: center; gap: 8px; }
+
+        /* 歌曲列表 */
+        .song-item {
+            padding: 10px 12px;
+            border-radius: 14px;
+            margin-bottom: 8px;
+            border: 1px solid transparent;
+            gap: 11px;
+            transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+        }
+        .song-item:hover {
+            background: var(--panel);
+            border-color: var(--line);
+            transform: translateY(-1px);
+            box-shadow: 0 10px 24px rgba(24, 32, 45, 0.10);
+        }
+        .song-item.active {
+            background: linear-gradient(135deg, var(--accent), var(--accent-d));
+            border-color: transparent;
+            box-shadow: 0 12px 26px rgba(49, 194, 124, 0.30);
+            color: #fff;
+        }
+        .song-item.active .song-item-meta { color: rgba(255, 255, 255, 0.86); opacity: 1; }
+        .song-item-title { font-size: calc(14px * var(--fs)); font-weight: 600; }
+        .song-item-meta { font-size: calc(11.5px * var(--fs)); margin-top: 2px; opacity: 1; }
+
+        .song-item-cover {
+            width: 38px;
+            height: 38px;
+            flex-shrink: 0;
+            border-radius: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            background: linear-gradient(135deg, rgba(49, 194, 124, 0.18), rgba(96, 112, 255, 0.16));
+            color: var(--accent);
+        }
+        .song-item.active .song-item-cover {
+            background: rgba(255, 255, 255, 0.22);
+            color: #fff;
+        }
+
+        .item-actions { gap: 6px; opacity: 0.62; transition: opacity 0.18s ease; }
+        .song-item:hover .item-actions,
+        .song-item.active .item-actions { opacity: 1; }
+        .mini-btn {
+            padding: 4px 11px;
+            font-size: calc(11.5px * var(--fs));
+            border-radius: 999px;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+        .mini-btn.play { background: linear-gradient(135deg, var(--accent), var(--accent-d)); }
+        .mini-btn.play:hover { background: linear-gradient(135deg, var(--accent-d), var(--accent)); }
+        .mini-btn.down {
+            background: rgba(91, 140, 255, 0.15);
+            color: #4a76e8;
+        }
+        .mini-btn.down:hover { background: #4a76e8; color: #fff; }
+        .song-item.active .mini-btn.down {
+            background: rgba(255, 255, 255, 0.24);
+            color: #fff;
+        }
+        .mini-btn.import {
+            background: transparent;
+            color: var(--accent);
+            border: 1px dashed var(--accent);
+            padding: 5px 12px;
+        }
+        .mini-btn.import:hover { background: rgba(49, 194, 124, 0.12); }
+        .mini-btn.edit {
+            background: var(--soft);
+            color: var(--sub);
+            padding: 4px 9px;
+        }
+        .mini-btn.edit:hover { background: var(--hover); color: var(--accent); }
+        .song-item.active .mini-btn.edit { background: rgba(255, 255, 255, 0.2); color: #fff; }
+        .refresh-btn { border-radius: 999px; border: 1px solid var(--line); }
+
+        .upload-tip {
+            font-size: calc(12px * var(--fs));
+            color: var(--sub);
+            background: var(--soft);
+            border-left: 3px solid var(--accent);
+            padding: 8px 12px;
+            border-radius: 9px;
+            margin-bottom: 10px;
+            line-height: 1.6;
+        }
+        .empty-state { font-size: calc(13px * var(--fs)); padding: 0 20px; }
+
+        /* 搜索框 */
+        .search-input {
+            border-radius: 999px;
+            padding: 10px 16px;
+            transition: box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .search-input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(49, 194, 124, 0.15);
+        }
+        .search-btn {
+            border-radius: 999px;
+            padding: 10px 22px;
+            background: linear-gradient(135deg, var(--accent), var(--accent-d));
+            box-shadow: 0 8px 18px rgba(49, 194, 124, 0.24);
+        }
+        .search-tip {
+            font-size: calc(11.5px * var(--fs));
+            line-height: 1.7;
+            opacity: 0.92;
+        }
+
+        /* 歌词 */
+        .lyric-line { border-radius: 10px; }
+
+        /* 评论区 */
+        .comment-section { margin-top: 22px; padding-top: 18px; }
+        .comment-section h3 { font-size: calc(15px * var(--fs)); }
+        .comment-item {
+            border-radius: 12px;
+            padding: 10px 14px;
+            font-size: calc(13px * var(--fs));
+            transition: background 0.18s ease;
+        }
+        .comment-item:hover { background: var(--hover); }
+        .comment-input-row input { border-radius: 999px; }
+
+        /* 顶部提示 */
+        .toast {
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--accent), var(--accent-d));
+            box-shadow: 0 14px 34px rgba(24, 32, 45, 0.22);
+            animation: toastIn 0.26s ease;
+        }
+        .toast.error { background: linear-gradient(135deg, #ff7a7a, #e04848); }
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateY(-8px) scale(0.97); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* 细滚动条 */
+        .list-scroll::-webkit-scrollbar,
+        .lyrics-wrap::-webkit-scrollbar,
+        .settings-card::-webkit-scrollbar { width: 7px; }
+        .list-scroll::-webkit-scrollbar-thumb,
+        .lyrics-wrap::-webkit-scrollbar-thumb,
+        .settings-card::-webkit-scrollbar-thumb {
+            background: var(--line);
+            border-radius: 999px;
+        }
+        .list-scroll::-webkit-scrollbar-thumb:hover,
+        .lyrics-wrap::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+        .list-scroll::-webkit-scrollbar-track,
+        .lyrics-wrap::-webkit-scrollbar-track { background: transparent; }
+
+        /* 窄屏适配 */
+        @media (max-width: 900px) {
+            body { padding: 14px 12px 28px; }
+            .player { padding: 18px 16px; border-radius: 20px; }
+            .player-main { flex-direction: column; gap: 18px; }
+            .left-panel {
+                width: 100%;
+                border-right: none;
+                padding-right: 0;
+                border-bottom: 1px solid var(--line);
+                padding-bottom: 18px;
+            }
+            .cover-container { width: 180px; height: 180px; }
+            .right-panel { max-height: none; }
+        }
     </style>
 </head>
 <body>
 <div id="app" class="player">
-    <!-- 左侧播放区 -->
-    <div class="left-panel">
-        <div class="cover-container">
-            <img :src="currentSong.coverUrl || 'https://p1.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg'"
-                 class="cover" :class="{playing: isPlaying}">
-        </div>
-        <div class="song-info">
-            <div class="song-title">{{ currentSong.songName || '请选择歌曲' }}</div>
-            <div class="song-artist">{{ currentSong.artistName || '未知歌手' }}</div>
-        </div>
+    <div v-if="toastMsg" class="toast" :class="{ error: toastType === 'error' }">
+        {{ toastMsg }}
+    </div>
 
-        <!-- 播放控制：进度条 + 播放/暂停 + 收藏按钮 -->
-        <div class="player-controls">
-            <div class="progress-row">
-                <span class="time">{{ formatTime(currentTime) }}</span>
-                <input type="range" class="progress-bar" min="0" :max="duration" step="0.1"
-                       :value="currentTime" @input="seek">
-                <span class="time">{{ formatTime(duration) }}</span>
+    <!-- 顶部用户栏：登录后才显示 -->
+    <div class="user-bar" v-if="currentUser">
+        <span>👤 <span class="u-name">{{ currentUser.username }}</span></span>
+        <button class="bar-btn" @click="openSettings">⚙ 设置</button>
+        <button class="bar-btn" @click="logout">退出登录</button>
+    </div>
+
+    <!-- 登录 / 注册 遮罩：没登录时挡住整个播放器 -->
+    <div class="auth-mask" v-if="!currentUser">
+        <div class="auth-card">
+            <div class="auth-logo">🎵</div>
+            <h2 class="auth-title">仿QQ音乐播放器</h2>
+            <p class="auth-sub">{{ authMode === 'login' ? '用账号密码登录' : (authMode === 'phone' ? '手机号 + 短信验证码登录' : '手机号注册，需要短信验证码') }}</p>
+
+            <div class="auth-tabs">
+                <div class="auth-tab" :class="{ active: authMode === 'login' }" @click="switchAuthMode('login')">账号登录</div>
+                <div class="auth-tab" :class="{ active: authMode === 'phone' }" @click="switchAuthMode('phone')">手机登录</div>
+                <div class="auth-tab" :class="{ active: authMode === 'register' }" @click="switchAuthMode('register')">注 册</div>
             </div>
-            <div style="display:flex; gap:12px; justify-content:center; margin-top:12px;">
-                <button class="play-btn" style="margin-top:0;" @click="togglePlay">
-                    {{ isPlaying ? '⏸ 暂停' : '▶ 播放' }}
-                </button>
-                <button class="play-btn" style="margin-top:0; background:#ff5c5c;" @click="addFavorite">
-                    ❤ 收藏
-                </button>
+
+            <!-- 1. 账号密码登录 -->
+            <template v-if="authMode === 'login'">
+                <input class="auth-input" v-model="authForm.username" placeholder="用户名或手机号"
+                       autocomplete="username" @keyup.enter="submitAuth">
+                <input class="auth-input" type="password" v-model="authForm.password" placeholder="密码"
+                       autocomplete="current-password" @keyup.enter="submitAuth">
+            </template>
+
+            <!-- 2. 手机号 + 短信验证码登录 -->
+            <template v-else-if="authMode === 'phone'">
+                <input class="auth-input" v-model="authForm.phone" placeholder="手机号" maxlength="11"
+                       autocomplete="tel" @keyup.enter="submitAuth">
+                <div class="code-row">
+                    <input class="auth-input" v-model="authForm.code" placeholder="6 位验证码" maxlength="6"
+                           autocomplete="one-time-code" @keyup.enter="submitAuth">
+                    <button class="code-btn" :disabled="codeCountdown > 0 || codeSending" @click="sendCode('login')">
+                        {{ codeCountdown > 0 ? codeCountdown + 's 后重发' : (codeSending ? '发送中...' : '获取验证码') }}
+                    </button>
+                </div>
+            </template>
+
+            <!-- 3. 注册：手机号 + 验证码 + 用户名 + 密码 -->
+            <template v-else>
+                <input class="auth-input" v-model="authForm.username" placeholder="用户名（2-20 个字符）"
+                       autocomplete="username" @keyup.enter="submitAuth">
+                <input class="auth-input" v-model="authForm.phone" placeholder="手机号" maxlength="11"
+                       autocomplete="tel" @keyup.enter="submitAuth">
+                <div class="code-row">
+                    <input class="auth-input" v-model="authForm.code" placeholder="6 位验证码" maxlength="6"
+                           autocomplete="one-time-code" @keyup.enter="submitAuth">
+                    <button class="code-btn" :disabled="codeCountdown > 0 || codeSending" @click="sendCode('register')">
+                        {{ codeCountdown > 0 ? codeCountdown + 's 后重发' : (codeSending ? '发送中...' : '获取验证码') }}
+                    </button>
+                </div>
+                <input class="auth-input" type="password" v-model="authForm.password" placeholder="设置密码（至少 6 位）"
+                       autocomplete="new-password" @keyup.enter="submitAuth">
+            </template>
+
+            <button class="auth-btn" :disabled="authLoading" @click="submitAuth">
+                {{ authLoading ? '处理中...' : (authMode === 'login' ? '登 录' : (authMode === 'phone' ? '验证码登录' : '注册并登录')) }}
+            </button>
+            <div class="auth-error">{{ authError }}</div>
+            <div v-if="lastDevCode" class="auth-sub" style="margin: 8px 0 0;">
+                模拟短信验证码：<b style="color: #31c27c;">{{ lastDevCode }}</b>
             </div>
         </div>
     </div>
 
-    <!-- 右侧歌单区 -->
-    <div class="right-panel">
-        <h2>🎵 我的最爱歌单</h2>
-        <div v-if="songList.length === 0" style="color: #888; text-align: center; margin-top: 50px;">
-            正在加载数据或暂无歌曲...
+    <!-- 个性化设置面板 -->
+    <div class="settings-mask" v-if="showSettings" @click.self="showSettings = false">
+        <div class="settings-card">
+            <div class="settings-head">
+                <h3>⚙ 个性化设置</h3>
+                <button class="close-x" @click="showSettings = false">✕</button>
+            </div>
+
+            <div class="setting-group">
+                <div class="setting-label">背景主题</div>
+                <div class="theme-list">
+                    <div v-for="t in themes" :key="t.id"
+                         class="theme-item" :class="{ active: settings.theme === t.id }"
+                         @click="applyTheme(t.id)">
+                        <span class="theme-dot" :style="{ background: t.bg, borderColor: t.line }"></span>
+                        {{ t.name }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="setting-group">
+                <div class="setting-label">字体大小</div>
+                <div class="fs-list">
+                    <button v-for="f in fontSizes" :key="f.scale"
+                            class="fs-btn" :class="{ active: settings.fontScale === f.scale }"
+                            @click="applyFontScale(f.scale)">
+                        {{ f.name }}
+                    </button>
+                </div>
+            </div>
+
+            <div class="setting-group">
+                <div class="setting-label">当前账号</div>
+                <div style="font-size: 13px; color: var(--text);">
+                    {{ currentUser ? currentUser.username + '（ID: ' + currentUser.userId + '）' : '未登录' }}
+                </div>
+            </div>
+
+            <div class="settings-foot">
+                <button class="mini-btn danger" @click="resetSettings">恢复默认外观</button>
+                <button class="fs-btn" style="flex: 0 0 110px;" @click="showSettings = false">完 成</button>
+            </div>
         </div>
-        <div v-for="song in songList" :key="song.songId"
-             class="song-item" :class="{active: currentSong.songId === song.songId}"
-             @click="playSong(song)">
-            <span>{{ song.songName }}</span>
-            <span class="artist">{{ song.artistName }}</span>
+    </div>
+
+    <div class="player-main">
+        <!-- 左侧播放区 -->
+        <div class="left-panel">
+            <div class="cover-container">
+                <img :src="currentSong.coverUrl || 'https://p1.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg'"
+                     class="cover" :class="{playing: isPlaying}">
+            </div>
+            <div class="song-info">
+                <div class="song-title">{{ currentSong.songName || '请选择歌曲' }}</div>
+                <div class="song-artist">{{ currentSong.artistName || '未知歌手' }}</div>
+            </div>
+
+            <!-- 播放控制：进度条 + 播放/暂停 + 收藏/取消收藏 -->
+            <div class="player-controls">
+                <div class="progress-row">
+                    <span class="time">{{ formatTime(currentTime) }}</span>
+                    <input type="range" class="progress-bar" min="0" :max="duration" step="0.1"
+                           :value="currentTime" @input="seek">
+                    <span class="time">{{ formatTime(duration) }}</span>
+                </div>
+                <div class="control-actions">
+                    <button class="play-btn" @click="togglePlay">
+                        {{ isPlaying ? '⏸ 暂停' : '▶ 播放' }}
+                    </button>
+                    <button class="play-btn"
+                            :style="{ background: isCurrentFavorited ? '#666' : '#ff5c5c' }"
+                            @click="toggleFavorite">
+                        {{ isCurrentFavorited ? '💔 取消收藏' : '❤ 收藏' }}
+                    </button>
+                    <button class="play-btn down-btn" :disabled="!currentSong.songId"
+                            @click="triggerDownload(currentSong)">
+                        ⬇ 下载
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧多界面切换区：歌单 / 收藏歌曲 / 播放记录 / 本地歌曲 -->
+        <div class="right-panel">
+            <div class="nav-tabs">
+                <button class="tab-btn"
+                        :class="{ active: activeTab === 'playlist' }"
+                        @click="switchTab('playlist')">
+                    🎵 推荐歌单 ({{ songList.length }})
+                </button>
+                <button class="tab-btn fav-tab"
+                        :class="{ active: activeTab === 'favorites' }"
+                        @click="switchTab('favorites')">
+                    ❤ 收藏歌曲 ({{ favoriteList.length }})
+                </button>
+                <button class="tab-btn"
+                        :class="{ active: activeTab === 'history' }"
+                        @click="switchTab('history')">
+                    🕒 播放记录 ({{ historyList.length }})
+                </button>
+                <button class="tab-btn"
+                        :class="{ active: activeTab === 'local' }"
+                        @click="switchTab('local')">
+                    💾 本地歌曲 ({{ localSongs.length }})
+                </button>
+                <button class="tab-btn"
+                        :class="{ active: activeTab === 'downloads' }"
+                        @click="switchTab('downloads')">
+                    ⬇ 下载记录 ({{ downloadList.length }})
+                </button>
+                <button class="tab-btn"
+                        :class="{ active: activeTab === 'lyrics' }"
+                        @click="switchTab('lyrics')">
+                    🎤 歌词
+                </button>
+                <button class="tab-btn"
+                        :class="{ active: activeTab === 'search' }"
+                        @click="switchTab('search')">
+                    🔍 搜索 ({{ searchResults.length }})
+                </button>
+            </div>
+
+            <!-- 1. 推荐歌单界面 -->
+            <template v-if="activeTab === 'playlist'">
+                <div class="panel-header">
+                    <h2>🎵 我的最爱歌单</h2>
+                </div>
+                <div class="list-scroll">
+                    <div v-if="songList.length === 0" class="empty-state">
+                        正在加载数据或暂无歌曲...
+                    </div>
+                    <div v-for="song in songList" :key="song.songId"
+                         class="song-item" :class="{ active: currentSong.songId === song.songId }"
+                         @click="playSong(song)">
+                        <div class="song-item-info">
+                            <div class="song-item-title">{{ song.songName }}</div>
+                            <div class="song-item-meta">{{ song.artistName }}</div>
+                        </div>
+                        <div class="item-actions">
+                            <button class="mini-btn play" @click.stop="playSong(song)">▶ 播放</button>
+                            <button class="mini-btn down" @click.stop="triggerDownload(song)">⬇ 下载</button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- 2. 收藏歌曲界面 -->
+            <template v-else-if="activeTab === 'favorites'">
+                <div class="panel-header">
+                    <h2>❤ 我的收藏歌曲</h2>
+                    <button class="refresh-btn" @click="fetchFavorites">刷新</button>
+                </div>
+                <div class="list-scroll">
+                    <div v-if="favoriteList.length === 0" class="empty-state">
+                        暂无收藏歌曲，点击左侧“❤ 收藏”添加吧~
+                    </div>
+                    <div v-for="song in favoriteList" :key="song.songId"
+                         class="song-item" :class="{ active: currentSong.songId === song.songId }"
+                         @click="playSong(song)">
+                        <div class="song-item-info">
+                            <div class="song-item-title">{{ song.songName }}</div>
+                            <div class="song-item-meta">
+                                {{ song.artistName }}
+                                <span v-if="song.favTime"> · 收藏于 {{ formatDateTime(song.favTime) }}</span>
+                            </div>
+                        </div>
+                        <div class="item-actions">
+                            <button class="mini-btn play" @click.stop="playSong(song)">▶ 播放</button>
+                            <button class="mini-btn down" @click.stop="triggerDownload(song)">⬇ 下载</button>
+                            <button class="mini-btn danger" @click.stop="removeFavorite(song.songId)">取消收藏</button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- 3. 播放记录界面 -->
+            <template v-else-if="activeTab === 'history'">
+                <div class="panel-header">
+                    <h2>🕒 最近播放记录</h2>
+                    <button class="refresh-btn" @click="fetchHistory">刷新</button>
+                </div>
+                <div class="list-scroll">
+                    <div v-if="historyList.length === 0" class="empty-state">
+                        暂无播放记录，播放歌曲后会自动记录到这里~
+                    </div>
+                    <div v-for="(item, index) in historyList"
+                         :key="item.historyId ? 'h-' + item.historyId : 'h-' + item.songId + '-' + index"
+                         class="song-item" :class="{ active: currentSong.songId === item.songId }"
+                         @click="playSong(item)">
+                        <div class="song-item-info">
+                            <div class="song-item-title">{{ item.songName }}</div>
+                            <div class="song-item-meta">
+                                {{ item.artistName }}
+                                <span v-if="item.playTime"> · 播放于 {{ formatDateTime(item.playTime) }}</span>
+                            </div>
+                        </div>
+                        <div class="item-actions">
+                            <button class="mini-btn play" @click.stop="playSong(item)">▶ 播放</button>
+                            <button class="mini-btn down" @click.stop="triggerDownload(item)">⬇ 下载</button>
+                            <button class="mini-btn fav" :class="{ off: isFavorited(item.songId) }"
+                                    @click.stop="toggleFavoriteFor(item.songId)">
+                                {{ isFavorited(item.songId) ? '💔 已收藏' : '❤ 收藏' }}
+                            </button>
+                            <button class="mini-btn danger" @click.stop="removeHistory(item)">删除</button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- 4. 本地歌曲界面（含导入本地音频） -->
+            <template v-else-if="activeTab === 'local'">
+                <div class="panel-header">
+                    <h2>💾 本地歌曲</h2>
+                    <div class="header-actions">
+                        <button class="mini-btn import" :disabled="uploading"
+                                @click="pickFiles">
+                            {{ uploading ? '导入中…' : '＋ 导入音频' }}
+                        </button>
+                        <button class="refresh-btn" @click="fetchLocalSongs">刷新</button>
+                    </div>
+                    <!-- 隐藏的文件选择框：选中后立刻上传 -->
+                    <input ref="fileInput" type="file" accept="audio/*" multiple
+                           style="display: none;" @change="onFilesPicked">
+                </div>
+                <div class="search-tip">
+                    支持 mp3 / wav / flac / ogg / m4a / aac 等格式，可一次选多首。
+                    文件名写成「歌手 - 歌名」会自动分好歌手，导入后也能点 ✏️ 改名。
+                </div>
+                <div v-if="uploadTip" class="upload-tip">{{ uploadTip }}</div>
+                <div class="list-scroll">
+                    <div v-if="localSongs.length === 0" class="empty-state">
+                        还没有本地歌曲，点右上角「＋ 导入音频」添加吧~
+                    </div>
+                    <div v-for="song in localSongs" :key="song.songId"
+                         class="song-item" :class="{ active: currentSong.songId === song.songId }"
+                         @click="playSong(song)">
+                        <div class="song-item-cover">🎵</div>
+                        <div class="song-item-info">
+                            <div class="song-item-title">{{ song.songName }}</div>
+                            <div class="song-item-meta">
+                                {{ song.artistName }} · {{ isImported(song) ? '我导入的' : '内置音乐' }}
+                            </div>
+                        </div>
+                        <div class="item-actions">
+                            <button class="mini-btn play" @click.stop="playSong(song)">▶ 播放</button>
+                            <button class="mini-btn fav" :class="{ off: isFavorited(song.songId) }"
+                                    @click.stop="toggleFavoriteFor(song.songId)">
+                                {{ isFavorited(song.songId) ? '💔 已收藏' : '❤ 收藏' }}
+                            </button>
+                            <button class="mini-btn down" @click.stop="triggerDownload(song)">⬇ 下载</button>
+                            <button v-if="isImported(song)" class="mini-btn edit"
+                                    @click.stop="renameSong(song)">✏️</button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- 4.5 下载记录界面 -->
+            <template v-else-if="activeTab === 'downloads'">
+                <div class="panel-header">
+                    <h2>⬇ 我的下载记录</h2>
+                    <button class="refresh-btn" @click="fetchDownloads">刷新</button>
+                </div>
+                <div class="list-scroll">
+                    <div v-if="downloadTip" class="empty-state">{{ downloadTip }}</div>
+                    <div v-else-if="downloadList.length === 0" class="empty-state">
+                        还没有下载记录，点任意一首歌的「⬇ 下载」试试~
+                    </div>
+                    <div v-for="(item, index) in downloadList"
+                         :key="item.downloadId ? 'd-' + item.downloadId : 'd-' + item.songId + '-' + index"
+                         class="song-item" :class="{ active: currentSong.songId === item.songId }"
+                         @click="playSong(item)">
+                        <div class="song-item-cover">⬇</div>
+                        <div class="song-item-info">
+                            <div class="song-item-title">{{ item.songName }}</div>
+                            <div class="song-item-meta">
+                                {{ item.artistName }}
+                                <span v-if="item.downloadTime"> · 下载于 {{ formatDateTime(item.downloadTime) }}</span>
+                            </div>
+                        </div>
+                        <div class="item-actions">
+                            <button class="mini-btn play" @click.stop="playSong(item)">▶ 播放</button>
+                            <button class="mini-btn down" @click.stop="triggerDownload(item)">⬇ 再下一次</button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- 5. 联网搜索界面 -->
+            <template v-else-if="activeTab === 'search'">
+                <div class="panel-header">
+                    <h2>🔍 联网搜索</h2>
+                    <span style="font-size: 12px; color: #999;">数据来自网易云音乐</span>
+                </div>
+                <div class="search-row">
+                    <input class="search-input" v-model="searchKeyword"
+                           placeholder="输入歌名或歌手，如：七里香" @keyup.enter="doSearch">
+                    <button class="search-btn" :disabled="searchLoading" @click="doSearch">
+                        {{ searchLoading ? '搜索中...' : '搜索' }}
+                    </button>
+                </div>
+                <div class="search-tip">
+                    免费歌曲可直接播放；点“❤ 收藏”会先把这首歌写入数据库，之后播放就能正常记播放记录。
+                    VIP/版权受限歌曲外链会失效，换一首即可。
+                </div>
+                <div class="list-scroll">
+                    <div v-if="searchResults.length === 0" class="empty-state">
+                        输入关键词后点“搜索”，结果会显示在这里~
+                    </div>
+                    <div v-for="song in searchResults" :key="song.neteaseId" class="song-item">
+                        <div class="song-item-info">
+                            <div class="song-item-title">{{ song.songName }}</div>
+                            <div class="song-item-meta">
+                                {{ song.artistName }}
+                                <span v-if="song.album"> · 《{{ song.album }}》</span>
+                            </div>
+                        </div>
+                        <div class="item-actions">
+                            <button class="mini-btn play" @click.stop="playSearchSong(song)">▶ 播放</button>
+                            <button class="mini-btn fav" @click.stop="toggleFavoriteForSearch(song)">❤ 收藏</button>
+                            <button class="mini-btn down" @click.stop="downloadSearchSong(song)">⬇ 下载</button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- 6. 歌词界面：当前行高亮，点哪句就跳到哪句 -->
+            <template v-else-if="activeTab === 'lyrics'">
+                <div class="panel-header">
+                    <h2>🎤 {{ currentSong.songName || '歌词' }}<span v-if="currentSong.artistName" style="font-size: 13px; color: var(--sub); font-weight: normal;"> · {{ currentSong.artistName }}</span></h2>
+                    <button class="refresh-btn" @click="fetchLyrics(currentSong)">重新获取</button>
+                </div>
+                <div class="lyrics-wrap" ref="lyricsBox">
+                    <div v-if="lyricLoading" class="lyrics-hint">歌词加载中...</div>
+                    <div v-else-if="lyricLines.length === 0" class="lyrics-hint">
+                        {{ lyricTip || '暂无歌词' }}
+                    </div>
+                    <template v-else>
+                        <div v-for="(line, index) in lyricLines"
+                             :key="index"
+                             class="lyric-line"
+                             :class="{ active: index === lyricIndex }"
+                             @click="seekToLyric(line)">
+                            <span class="lyric-time">{{ formatTime(line.time) }}</span>{{ line.text }}
+                        </div>
+                        <div class="lyrics-hint" style="margin-top: 24px;">点任意一句歌词，可直接跳到那一句播放</div>
+                    </template>
+                </div>
+            </template>
         </div>
     </div>
 
     <!-- 评论区 -->
-    <div class="comment-section" v-if="currentSong.songId" style="margin-top: 20px; border-top: 1px solid #444; padding-top: 10px;">
-        <h3 style="font-size: 16px;">💬 评论区</h3>
+    <div class="comment-section" v-if="currentSong.songId">
+        <h3 style="font-size: 16px; margin-top: 0;">💬 评论区 - {{ currentSong.songName }}</h3>
 
-        <div style="display: flex; gap: 10px; margin-bottom: 15px;">
-            <input v-model="newComment" placeholder="说点什么吧..." style="flex: 1; padding: 8px; border-radius: 5px; border: none;">
-            <button @click="submitComment" style="padding: 5px 15px;">发送</button>
+        <div class="comment-input-row">
+            <input v-model="newComment" placeholder="说点什么吧..." @keyup.enter="submitComment">
+            <button @click="submitComment" style="padding: 8px 18px;">发送</button>
         </div>
 
-        <div v-for="(c, index) in comments" :key="index" style="margin-bottom: 10px; font-size: 14px;">
-            <span style="color: #31c27c;">{{ c.username }}: </span>
+        <div v-if="comments.length === 0" style="color: #888; font-size: 13px;">暂无评论，快来抢沙发~</div>
+        <div v-for="(c, index) in comments" :key="index" class="comment-item">
+            <span style="color: #31c27c; font-weight: bold;">{{ c.username }}: </span>
             <span>{{ c.content }}</span>
-            <div style="font-size: 12px; color: #888;">{{ c.create_time }}</div>
+            <div style="font-size: 12px; color: #888; margin-top: 4px;">{{ formatDateTime(c.create_time) }}</div>
         </div>
     </div>
 
@@ -214,22 +1450,344 @@
 </div>
 
 <script>
-    const { createApp, ref, onMounted, nextTick } = Vue;
+    // 如果直接双击打开 HTML（file://），/api 的相对路径会指向本地文件而拿不到数据；
+    // 这里兜底指向本机后端，保证无论用 file:// 还是 http://localhost:8080 打开都能请求到数据
+    if (location.protocol === 'file:') {
+        axios.defaults.baseURL = 'http://localhost:8080';
+    }
+    const { createApp, ref, computed, onMounted, nextTick, watch } = Vue;
+
+    // ==================== 登录令牌（token） ====================
+    // 安全改造：登录成功后后端返回 token，之后每个请求都在请求头里带上它，
+    // 由后端从 token 里解出 userId。前端再怎么改也不可能是"别人"。
+    const TOKEN_KEY = 'qm_token';
+    let AUTH_TOKEN = '';
+    // 401 时干什么（真正实现放在 setup 里，能拿到 currentUser / toast 那些）
+    let onUnauthorized = () => {};
+
+    const setToken = (token) => {
+        AUTH_TOKEN = token || '';
+        if (AUTH_TOKEN) {
+            axios.defaults.headers.common['Authorization'] = 'Bearer ' + AUTH_TOKEN;
+            try { localStorage.setItem(TOKEN_KEY, AUTH_TOKEN); } catch (e) { /* 忽略隐私模式报错 */ }
+        } else {
+            delete axios.defaults.headers.common['Authorization'];
+            try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* 忽略 */ }
+        }
+    };
+
+    // 任何接口返回 401（token 过期/被拉黑）→ 直接踢回登录界面
+    axios.interceptors.response.use(null, (err) => {
+        if (err && err.response && err.response.status === 401) {
+            onUnauthorized();
+        }
+        return Promise.reject(err);
+    });
 
     createApp({
         setup() {
+            // ==================== 登录状态 ====================
+            // USER_ID 用 let：登录成功后改成真实用户 id，下面所有请求都用它
+            let USER_ID = 1;
+            const currentUser = ref(null);            // { userId, username }
+            const authMode = ref('login');            // 'login' | 'phone' | 'register'
+            const authForm = ref({ username: '', password: '', phone: '', code: '' });
+            const authLoading = ref(false);
+            const authError = ref('');
+            const codeSending = ref(false);           // 验证码请求中
+            const codeCountdown = ref(0);             // 重发倒计时（秒）
+            const lastDevCode = ref('');              // 模拟短信模式下显示最近一次验证码
+            let codeTimer = null;
+            const showSettings = ref(false);
+
+            // ==================== 个性化设置（存 localStorage） ====================
+            const themes = [
+                { id: 'light', name: '浅色', bg: '#f4f5f7', line: '#ececec' },
+                { id: 'warm',  name: '暖阳', bg: '#fdf6ec', line: '#f0e2cf' },
+                { id: 'mint',  name: '薄荷', bg: '#eaf7f1', line: '#d6ece1' },
+                { id: 'dark',  name: '深色', bg: '#15171a', line: '#34383e' }
+            ];
+            const fontSizes = [
+                { name: '小',   scale: 0.92 },
+                { name: '标准', scale: 1 },
+                { name: '大',   scale: 1.12 },
+                { name: '特大', scale: 1.25 }
+            ];
+            const settings = ref({ theme: 'light', fontScale: 1 });
+
+            const saveSettings = () => {
+                try { localStorage.setItem('qm_settings', JSON.stringify(settings.value)); } catch (e) { /* 忽略隐私模式报错 */ }
+            };
+
+            const applyTheme = (id) => {
+                settings.value.theme = id;
+                document.body.dataset.theme = id;   // 对应 CSS 里的 body[data-theme="..."]
+                saveSettings();
+            };
+
+            const applyFontScale = (scale) => {
+                settings.value.fontScale = scale;
+                document.documentElement.style.setProperty('--fs', scale);
+                saveSettings();
+            };
+
+            const loadSettings = () => {
+                let s = null;
+                try { s = JSON.parse(localStorage.getItem('qm_settings') || 'null'); } catch (e) { s = null; }
+                if (s && s.theme && typeof s.fontScale === 'number') {
+                    settings.value = { theme: s.theme, fontScale: s.fontScale };
+                }
+                document.body.dataset.theme = settings.value.theme;
+                document.documentElement.style.setProperty('--fs', settings.value.fontScale);
+            };
+
+            const resetSettings = () => {
+                applyTheme('light');
+                applyFontScale(1);
+                showToast('已恢复默认外观');
+            };
+
+            const openSettings = () => { showSettings.value = true; };
+
+            // ==================== 登录 / 注册逻辑 ====================
+            const resetAuthForm = () => {
+                authForm.value = { username: '', password: '', phone: '', code: '' };
+                authError.value = '';
+            };
+
+            const stopCountdown = () => {
+                if (codeTimer) { clearInterval(codeTimer); codeTimer = null; }
+                codeCountdown.value = 0;
+            };
+
+            const switchAuthMode = (mode) => {
+                authMode.value = mode;
+                lastDevCode.value = '';
+                stopCountdown();
+                resetAuthForm();
+            };
+
+            // 发送短信验证码：scene = 'login' | 'register'
+            const sendCode = (scene) => {
+                const phone = (authForm.value.phone || '').trim();
+                if (!/^1[3-9]\d{9}$/.test(phone)) {
+                    authError.value = '请输入正确的 11 位手机号';
+                    return;
+                }
+                authError.value = '';
+                codeSending.value = true;
+                axios.post('/api/auth/send-code', { phone, scene })
+                    .then(res => {
+                        const d = res.data || {};
+                        if (d.code !== 200) {
+                            authError.value = d.msg || '验证码发送失败';
+                            return;
+                        }
+                        const dev = d.data && d.data.devCode;
+                        lastDevCode.value = dev || '';
+                        showToast(dev ? ('模拟验证码：' + dev) : (d.msg || '验证码已发送'));
+                        if (dev) authForm.value.code = dev;   // 模拟模式自动填上，省得手输
+                        const secs = (d.data && d.data.resendSeconds) || 60;
+                        if (codeTimer) clearInterval(codeTimer);
+                        codeCountdown.value = secs;
+                        codeTimer = setInterval(() => {
+                            codeCountdown.value = codeCountdown.value - 1;
+                            if (codeCountdown.value <= 0) {
+                                clearInterval(codeTimer);
+                                codeTimer = null;
+                            }
+                        }, 1000);
+                    })
+                    .catch(err => {
+                        console.error('发送验证码失败:', err);
+                        const body = err.response && err.response.data;
+                        authError.value = (body && (body.message || body.msg)) || '发送失败，请确认后端已启动';
+                    })
+                    .finally(() => { codeSending.value = false; });
+            };
+
+            // 登录成功后调用：记下用户信息 + 登录令牌（token 之后每个请求都要带）
+            const setUser = (user, token) => {
+                currentUser.value = user;
+                USER_ID = user.userId;
+                if (token) setToken(token);
+                try { localStorage.setItem('qm_user', JSON.stringify(user)); } catch (e) { /* 忽略 */ }
+            };
+
+            // 登录成功后加载全部数据
+            const loadData = () => {
+                axios.get('/api/playlist/1')
+                    .then(res => {
+                        songList.value = res.data || [];
+                        if (songList.value.length > 0) {
+                            currentSong.value = songList.value[0];
+                            fetchComments(currentSong.value.songId);
+                        }
+                    })
+                    .catch(err => {
+                        console.error("请求后端失败:", err);
+                        showToast('获取歌单失败，请检查后端是否启动', 'error');
+                    });
+                fetchFavorites();
+                fetchHistory();
+                fetchLocalSongs();
+                fetchDownloads();
+            };
+
+            const submitAuth = () => {
+                const f = authForm.value;
+                const phoneOk = /^1[3-9]\d{9}$/.test((f.phone || '').trim());
+                authError.value = '';
+
+                let url, payload;
+                if (authMode.value === 'phone') {
+                    // 手机号 + 验证码登录
+                    if (!phoneOk) { authError.value = '请输入正确的 11 位手机号'; return; }
+                    if ((f.code || '').trim().length !== 6) { authError.value = '请输入 6 位验证码'; return; }
+                    url = '/api/auth/phone-login';
+                    payload = { phone: f.phone.trim(), code: f.code.trim() };
+                } else if (authMode.value === 'register') {
+                    // 手机号注册：用户名 + 手机号 + 验证码 + 密码
+                    const username = (f.username || '').trim();
+                    const password = f.password || '';
+                    if (username.length < 2) { authError.value = '用户名至少 2 个字符'; return; }
+                    if (!phoneOk) { authError.value = '请输入正确的 11 位手机号'; return; }
+                    if ((f.code || '').trim().length !== 6) { authError.value = '请输入 6 位验证码'; return; }
+                    if (password.length < 6) { authError.value = '密码至少 6 位'; return; }
+                    url = '/api/auth/phone-register';
+                    payload = { username, phone: f.phone.trim(), code: f.code.trim(), password };
+                } else {
+                    // 账号密码登录（用户名或手机号都行）
+                    const username = (f.username || '').trim();
+                    const password = f.password || '';
+                    if (!username) { authError.value = '请输入用户名'; return; }
+                    if (!password) { authError.value = '请输入密码'; return; }
+                    url = '/api/auth/login';
+                    payload = { username, password };
+                }
+
+                authLoading.value = true;
+                axios.post(url, payload)
+                    .then(res => {
+                        const d = res.data || {};
+                        if (d.code === 200 && d.data) {
+                            stopCountdown();
+                            lastDevCode.value = '';
+                            setUser({ userId: d.data.userId, username: d.data.username }, d.data.token);
+                            showToast(d.msg || '登录成功');
+                            resetAuthForm();
+                            loadData();
+                        } else {
+                            authError.value = d.msg || '操作失败';
+                        }
+                    })
+                    .catch(err => {
+                        console.error('登录/注册失败:', err);
+                        const body = err.response && err.response.data;
+                        authError.value = (body && (body.message || body.msg)) || '请求失败，请确认后端已启动';
+                    })
+                    .finally(() => { authLoading.value = false; });
+            };
+
+            // 清空本地登录态和列表数据（主动退出、token 失效都走这里）
+            const clearSession = () => {
+                setToken('');
+                currentUser.value = null;
+                USER_ID = 1;
+                authMode.value = 'login';
+                stopCountdown();
+                lastDevCode.value = '';
+                resetAuthForm();
+                songList.value = [];
+                favoriteList.value = [];
+                historyList.value = [];
+                localSongs.value = [];
+                downloadList.value = [];
+                downloadTip.value = '';
+                uploadTip.value = '';
+                uploading.value = false;
+                searchResults.value = [];
+                comments.value = [];
+                currentSong.value = {};
+                showSettings.value = false;
+                try { localStorage.removeItem('qm_user'); } catch (e) { /* 忽略 */ }
+                if (audioPlayer.value) {
+                    audioPlayer.value.pause();
+                    audioPlayer.value.removeAttribute('src');
+                }
+            };
+
+            // 用户主动退出：先让后端把这个 token 拉黑，再清本地
+            // silent=true 是「token 失效被踢回登录页」的场景，不提示"已退出登录"
+            const logout = (silent) => {
+                if (!silent && AUTH_TOKEN) {
+                    axios.post('/api/auth/logout').catch(() => { /* 失败也无所谓，本地已经清掉 */ });
+                }
+                clearSession();
+                showToast(silent ? '登录已失效，请重新登录' : '已退出登录', silent ? 'error' : undefined);
+            };
+
+            // 任何接口返回 401（token 过期 / 被拉黑 / 没登录）→ 清本地并回到登录界面
+            let kickedOut = false;
+            onUnauthorized = () => {
+                if (kickedOut || !currentUser.value) return;
+                kickedOut = true;
+                logout(true);
+                setTimeout(() => { kickedOut = false; }, 1500);
+            };
+
+            const activeTab = ref('playlist'); // 'playlist' | 'favorites' | 'history' | 'local' | 'downloads' | 'lyrics' | 'search'
             const songList = ref([]);
+            const favoriteList = ref([]);
+            const historyList = ref([]);
+            // 本地歌曲（t_song 里 audio_url 以 /music/ 开头的是内置歌，以 /uploads/ 开头的是我导入的）
+            const localSongs = ref([]);
+            // 导入本地音频
+            const fileInput = ref(null);      // 隐藏的 <input type="file">
+            const uploading = ref(false);     // 上传中
+            const uploadTip = ref('');        // 上传结果提示（成功/失败原因）
+            // 下载记录（t_download）
+            const downloadList = ref([]);
+            const downloadTip = ref('');
+            // 联网搜索
+            const searchKeyword = ref('');
+            const searchResults = ref([]);
+            const searchLoading = ref(false);
             const currentSong = ref({});
             const isPlaying = ref(false);
             const audioPlayer = ref(null);
-            const currentTime = ref(0);   // 当前播放进度（秒）
-            const duration = ref(0);      // 歌曲总时长（秒）
+            const currentTime = ref(0);
+            const duration = ref(0);
 
-            // ===== 评论区状态 =====
+            // 轻提示状态
+            const toastMsg = ref('');
+            const toastType = ref('success');
+            let toastTimer = null;
+            const showToast = (msg, type = 'success') => {
+                toastMsg.value = msg;
+                toastType.value = type;
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    toastMsg.value = '';
+                }, 2200);
+            };
+
+            // 评论区状态
             const comments = ref([]);
             const newComment = ref('');
 
-            // 获取某首歌的评论
+            // 判断某首歌是否已收藏（供各列表里的收藏按钮复用）
+            const isFavorited = (songId) => {
+                if (!songId) return false;
+                return favoriteList.value.some(f => f.songId === songId);
+            };
+
+            // 当前歌曲是否已收藏
+            const isCurrentFavorited = computed(() => isFavorited(currentSong.value.songId));
+
+            // 标记“下一次 play 事件需要写入播放历史”（暂停后继续播放不重复写入；每次点击播放歌曲会重置为 true）
+            let pendingHistoryRecord = true;
+
             const fetchComments = (songId) => {
                 if (!songId) { comments.value = []; return; }
                 axios.get(`/api/comment/${songId}`)
@@ -237,22 +1795,357 @@
                     .catch(err => console.error("获取评论失败:", err));
             };
 
-            // 提交评论（后端现在返回 {code, msg}）
+            const fetchFavorites = () => {
+                // 路径从 /api/favorite/{userId} 改成 /api/favorite/mine：
+                // 服务端按 token 判断"我"是谁，前端再也传不了别人的 id
+                return axios.get('/api/favorite/mine')
+                    .then(res => { favoriteList.value = res.data || []; })
+                    .catch(err => console.error("获取收藏列表失败:", err));
+            };
+
+            const fetchHistory = () => {
+                return axios.get('/api/history/mine')
+                    .then(res => { historyList.value = res.data || []; })
+                    .catch(err => console.error("获取播放记录失败:", err));
+            };
+
+            const fetchLocalSongs = () => {
+                return axios.get('/api/local-songs')
+                    .then(res => { localSongs.value = res.data || []; })
+                    .catch(err => console.error("获取本地歌曲失败:", err));
+            };
+
+            // ==================== 导入本地音频 ====================
+            // 判断是不是「我自己导入的」歌（接口返回的 audioUrl 以 /uploads/ 开头）
+            const isImported = (song) => !!(song && song.audioUrl && song.audioUrl.indexOf('/uploads/') === 0);
+
+            // 点「＋ 导入音频」→ 打开系统文件选择框
+            const pickFiles = () => {
+                if (fileInput.value) {
+                    fileInput.value.value = '';   // 清空，允许重复选同一个文件
+                    fileInput.value.click();
+                }
+            };
+
+            // 选完文件立刻上传：multipart 提交到 /api/upload，后端存盘 + 写入 t_song
+            const onFilesPicked = (event) => {
+                const files = Array.from((event.target && event.target.files) || []);
+                if (files.length === 0) return;
+                const audioFiles = files.filter(f => /\.(mp3|wav|flac|ogg|m4a|aac|opus|wma|ape)$/i.test(f.name));
+                if (audioFiles.length === 0) {
+                    showToast('请选择音频文件（mp3/wav/flac/ogg/m4a…）', 'error');
+                    return;
+                }
+
+                const form = new FormData();
+                audioFiles.forEach(f => form.append('files', f));
+
+                uploading.value = true;
+                uploadTip.value = `正在上传 ${audioFiles.length} 个文件，共 ${(audioFiles.reduce((s, f) => s + f.size, 0) / 1048576).toFixed(1)} MB…`;
+
+                axios.post('/api/upload', form, {
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                    timeout: 0
+                }).then(res => {
+                    const data = res.data || {};
+                    const list = data.data || [];
+                    if (list.length > 0) {
+                        showToast(`成功导入 ${list.length} 首${data.errors && data.errors.length ? `，${data.errors.length} 个失败` : ''}`);
+                        uploadTip.value = '导入成功：' + list.map(x => x.songName).join('、');
+                    } else {
+                        showToast((data.msg || '导入失败'), 'error');
+                        uploadTip.value = (data.errors && data.errors.length) ? data.errors.join('；') : (data.msg || '导入失败');
+                    }
+                    fetchLocalSongs();
+                }).catch(err => {
+                    console.error('导入失败:', err);
+                    const msg = (err.response && err.response.data && err.response.data.msg) || '导入失败，请检查后端是否启动';
+                    showToast(msg, 'error');
+                    uploadTip.value = msg;
+                }).finally(() => {
+                    uploading.value = false;
+                    if (event.target) event.target.value = '';
+                });
+            };
+
+            // 导入的歌原名常常是「未知歌手」，允许改一下
+            const renameSong = (song) => {
+                if (!song) return;
+                const newName = window.prompt('修改歌名：', song.songName || '');
+                if (newName === null) return;
+                const newArtist = window.prompt('修改歌手：', song.artistName || '');
+                if (newArtist === null) return;
+                if (!newName.trim()) {
+                    showToast('歌名不能为空', 'error');
+                    return;
+                }
+                axios.post(`/api/song/${song.songId}/rename`, {
+                    songName: newName.trim(),
+                    artistName: newArtist.trim()
+                }).then(res => {
+                    if (res.data && res.data.code === 200) {
+                        showToast('已修改');
+                        song.songName = newName.trim();
+                        song.artistName = newArtist.trim();
+                        fetchLocalSongs();
+                    } else {
+                        showToast((res.data && res.data.msg) || '修改失败', 'error');
+                    }
+                }).catch(err => {
+                    console.error('改名失败:', err);
+                    showToast('修改失败', 'error');
+                });
+            };
+
+            // ==================== 下载 ====================
+            // 走 /api/download/{songId}：后端先往 t_download 记一条，再把文件给浏览器
+            const triggerDownload = (song) => {
+                if (!song || !song.songId) {
+                    showToast('请先选择一首歌', 'error');
+                    return;
+                }
+                showToast(`开始下载：${song.songName || '歌曲'}`);
+                // <a> 直接点链接带不了请求头，所以 token 放 URL 参数里（后端拦截器认这个）
+                const url = `/api/download/${song.songId}?token=${encodeURIComponent(AUTH_TOKEN)}`;
+                const a = document.createElement('a');
+                a.href = url;
+                a.style.display = 'none';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => document.body.removeChild(a), 1000);
+                // 稍等一下再刷新下载记录，让后端的 INSERT 先落库
+                setTimeout(() => { if (activeTab.value === 'downloads') fetchDownloads(); }, 1200);
+            };
+
+            // 联网搜到的歌要先入库拿到 song_id 才能下载/记记录
+            const downloadSearchSong = (song) => {
+                if (!song) return;
+                ensureSongImported(song).then(realId => {
+                    triggerDownload({ ...song, songId: realId });
+                }).catch(err => {
+                    console.error('联网歌曲入库失败:', err);
+                    showToast('该歌曲无法入库，请换一首试试', 'error');
+                });
+            };
+
+            const fetchDownloads = () => {
+                return axios.get('/api/download/history')
+                    .then(res => {
+                        const data = res.data || {};
+                        downloadList.value = data.data || [];
+                        downloadTip.value = (data.code && data.code !== 200) ? (data.msg || '') : '';
+                    })
+                    .catch(err => {
+                        console.error("获取下载记录失败:", err);
+                        downloadList.value = [];
+                        downloadTip.value = '获取下载记录失败，请检查后端是否启动';
+                    });
+            };
+
+            // 联网搜索：调用后端 /api/search（后端代理网易云公开搜索接口）
+            const doSearch = () => {
+                const kw = searchKeyword.value.trim();
+                if (!kw) {
+                    showToast('请输入搜索关键词', 'error');
+                    return;
+                }
+                searchLoading.value = true;
+                axios.get('/api/search', { params: { keyword: kw } })
+                    .then(res => {
+                        if (res.data && res.data.code === 200) {
+                            searchResults.value = res.data.data || [];
+                            if (searchResults.value.length === 0) {
+                                showToast('没有找到相关歌曲', 'error');
+                            }
+                        } else {
+                            searchResults.value = [];
+                            showToast((res.data && res.data.msg) || '搜索失败', 'error');
+                        }
+                    })
+                    .catch(err => {
+                        console.error('联网搜索失败:', err);
+                        showToast('联网搜索失败，请检查后端是否启动、网络是否正常', 'error');
+                        searchResults.value = [];
+                    })
+                    .finally(() => {
+                        searchLoading.value = false;
+                    });
+            };
+
+            // 把联网搜到的歌写入数据库，拿到真实 song_id
+            const ensureSongImported = (song) => {
+                return axios.post('/api/song/import', {
+                    songName: song.songName,
+                    artistName: song.artistName,
+                    audioUrl: song.audioUrl,
+                    coverUrl: song.coverUrl || ''
+                }).then(res => {
+                    const id = res.data && res.data.songId;
+                    if (!id) {
+                        throw new Error((res.data && res.data.msg) || '入库失败');
+                    }
+                    return id;
+                });
+            };
+
+            // 播放联网搜到的歌：先入库，再走统一的 playSong（播放记录/收藏/评论都能用）
+            const playSearchSong = (song) => {
+                if (!song) return;
+                ensureSongImported(song).then(realId => {
+                    playSong({ ...song, songId: realId });
+                }).catch(err => {
+                    console.error('联网歌曲入库失败:', err);
+                    showToast('该歌曲无法入库，请换一首试试', 'error');
+                });
+            };
+
+            // 收藏/取消收藏联网搜到的歌（先入库再判断是否已收藏）
+            const toggleFavoriteForSearch = (song) => {
+                if (!song) return;
+                ensureSongImported(song).then(realId => {
+                    if (isFavorited(realId)) {
+                        removeFavorite(realId);
+                    } else {
+                        addFavorite(realId);
+                    }
+                }).catch(err => {
+                    console.error('联网歌曲入库失败:', err);
+                    showToast('该歌曲无法入库，请换一首试试', 'error');
+                });
+            };
+
+            const switchTab = (tab) => {
+                activeTab.value = tab;
+                if (tab === 'favorites') {
+                    fetchFavorites();
+                } else if (tab === 'history') {
+                    fetchHistory();
+                } else if (tab === 'local') {
+                    fetchLocalSongs();
+                } else if (tab === 'downloads') {
+                    fetchDownloads();
+                } else if (tab === 'lyrics') {
+                    // 切到歌词页时，如果还没有歌词就现取一次
+                    if (lyricLines.value.length === 0 && currentSong.value && currentSong.value.songId) {
+                        fetchLyrics(currentSong.value);
+                    }
+                    scrollToActiveLyric();
+                }
+            };
+
             const submitComment = () => {
                 if (!newComment.value.trim()) return;
+                // 评论人由 token 决定，请求体里不再传 userId
                 const data = {
                     songId: currentSong.value.songId,
-                    userId: 1,
                     content: newComment.value
                 };
                 axios.post('/api/comment/add', data).then(res => {
-                    alert(res.data.msg);
+                    showToast(res.data.msg || '评论成功！');
                     newComment.value = '';
                     fetchComments(currentSong.value.songId);
+                }).catch(err => {
+                    console.error("评论失败:", err);
+                    showToast('评论失败', 'error');
                 });
             };
 
             // 秒 -> mm:ss
+            // ==================== 歌词 ====================
+            const lyricLines = ref([]);        // [{ time: 12.34, text: '……' }]
+            const lyricIndex = ref(-1);        // 当前高亮第几句
+            const lyricLoading = ref(false);
+            const lyricTip = ref('');
+            const lyricsBox = ref(null);       // 歌词滚动容器
+
+            // 把 LRC 原文解析成 [{time, text}]
+            const parseLrc = (raw) => {
+                if (!raw) return [];
+                // 过滤掉「作词 : xx」这类制作信息行，只留真正的歌词
+                const credit = /^\s*(作词|作曲|编曲|制作人|混音|母带|录音|吉他|贝斯|鼓|键盘|和声|弦乐|出品|监制|策划|统筹|发行|版权|OP|SP|词|曲|演唱|原唱)\s*[:：]/i;
+                let offset = 0;
+                const off = raw.match(/\[offset:\s*(-?\d+)\]/i);
+                if (off) offset = parseInt(off[1], 10) / 1000;
+                const out = [];
+                raw.split(/\r?\n/).forEach(line => {
+                    const stamps = [...line.matchAll(/\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g)];
+                    if (stamps.length === 0) return;
+                    const text = line.replace(/\[[^\]]*\]/g, '').trim();
+                    if (!text || credit.test(text)) return;
+                    stamps.forEach(m => {
+                        const mm = parseInt(m[1], 10);
+                        const ss = parseInt(m[2], 10);
+                        const frac = m[3] ? parseInt((m[3] + '00').slice(0, 3), 10) / 1000 : 0;
+                        out.push({ time: mm * 60 + ss + frac + offset, text });
+                    });
+                });
+                out.sort((a, b) => a.time - b.time);
+                // 去掉同一时间同一句的重复行
+                return out.filter((v, i) => i === 0 || !(out[i - 1].time === v.time && out[i - 1].text === v.text));
+            };
+
+            const fetchLyrics = (song) => {
+                const name = song && song.songName ? song.songName : '';
+                const artist = song && song.artistName ? song.artistName : '';
+                lyricLines.value = [];
+                lyricIndex.value = -1;
+                lyricTip.value = '';
+                if (!name) { lyricTip.value = '先选一首歌吧'; return; }
+                lyricLoading.value = true;
+                axios.get('/api/lyric', { params: { name, artist } })
+                    .then(res => {
+                        const d = res.data || {};
+                        if (d.code === 200 && d.data && d.data.lrc) {
+                            const lines = parseLrc(d.data.lrc);
+                            if (lines.length === 0) {
+                                lyricTip.value = '这首歌是纯音乐，没有歌词';
+                            } else {
+                                lyricLines.value = lines;
+                                syncLyricIndex(currentTime.value);
+                            }
+                        } else {
+                            lyricTip.value = d.msg || '暂无歌词';
+                        }
+                    })
+                    .catch(err => {
+                        console.error('获取歌词失败:', err);
+                        lyricTip.value = '歌词获取失败，请检查后端是否启动';
+                    })
+                    .finally(() => { lyricLoading.value = false; });
+            };
+
+            // 按播放进度算出当前应该是第几句
+            const syncLyricIndex = (t) => {
+                const lines = lyricLines.value;
+                if (lines.length === 0) { lyricIndex.value = -1; return; }
+                let idx = -1;
+                for (let i = 0; i < lines.length; i++) {
+                    if (lines[i].time <= t + 0.15) { idx = i; } else { break; }
+                }
+                if (idx !== lyricIndex.value) lyricIndex.value = idx;
+            };
+
+            // 点歌词 → 跳到那一句
+            const seekToLyric = (line) => {
+                const audio = audioPlayer.value;
+                if (!line || !audio) return;
+                audio.currentTime = line.time;
+                currentTime.value = line.time;
+                syncLyricIndex(line.time);
+                if (audio.paused) audio.play().catch(() => {});
+            };
+
+            // 让当前高亮的那句滚到中间
+            const scrollToActiveLyric = () => {
+                nextTick(() => {
+                    const box = lyricsBox.value;
+                    if (!box) return;
+                    const el = box.querySelector('.lyric-line.active');
+                    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                });
+            };
+            watch(lyricIndex, () => { if (activeTab.value === 'lyrics') scrollToActiveLyric(); });
+
             const formatTime = (seconds) => {
                 if (!seconds || isNaN(seconds)) return '00:00';
                 const m = Math.floor(seconds / 60);
@@ -260,30 +2153,110 @@
                 return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
             };
 
-            // ===== 播放 / 暂停 =====
+            // 时间格式化
+            const formatDateTime = (val) => {
+                if (!val) return '';
+                const d = new Date(val);
+                if (isNaN(d.getTime())) return String(val).replace('T', ' ').slice(0, 19);
+                const pad = n => String(n).padStart(2, '0');
+                return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+            };
+
+            // 写入播放历史并刷新播放记录列表（用户身份由 token 决定）
+            const recordPlayHistory = (songId) => {
+                if (!songId) return Promise.resolve();
+                return axios.post('/api/history/add', { songId })
+                    .then(() => fetchHistory())
+                    .catch(err => console.error("记录播放历史失败:", err));
+            };
+
+            // 播放 / 暂停
             const togglePlay = () => {
                 const audio = audioPlayer.value;
                 if (!currentSong.value.songId || !audio) return;
                 if (audio.paused) {
-                    // 第一次点播放时还没有音频源，先补上
-                    if (!audio.src) audio.src = currentSong.value.audioUrl;
+                    if (!audio.src) {
+                        audio.src = currentSong.value.audioUrl;
+                        pendingHistoryRecord = true;
+                    }
                     audio.play().catch(e => console.log("播放失败", e));
                 } else {
                     audio.pause();
                 }
             };
 
-            // ===== 收藏当前歌曲 =====
-            const addFavorite = () => {
-                if (!currentSong.value.songId) { alert("请先选择一首歌"); return; }
-                axios.post('/api/favorite/add', { userId: 1, songId: currentSong.value.songId })
-                    .then(res => alert(res.data.msg))
-                    .catch(err => console.error("收藏失败:", err));
+            // 收藏当前歌曲
+            const addFavorite = (songId = currentSong.value.songId) => {
+                if (!songId) { showToast("请先选择一首歌", "error"); return; }
+                axios.post('/api/favorite/add', { songId })
+                    .then(res => {
+                        showToast(res.data.msg || '收藏成功！');
+                        fetchFavorites();
+                    })
+                    .catch(err => {
+                        console.error("收藏失败:", err);
+                        showToast("收藏失败", "error");
+                    });
             };
 
-            // ===== 进度条 =====
+            // 取消收藏（从数据库 t_favorite 删除并刷新收藏列表）
+            const removeFavorite = (songId) => {
+                if (!songId) return;
+                axios.post('/api/favorite/remove', { songId })
+                    .then(res => {
+                        showToast(res.data.msg || '已取消收藏');
+                        fetchFavorites();
+                    })
+                    .catch(err => {
+                        console.error("取消收藏失败:", err);
+                        showToast("取消收藏失败", "error");
+                    });
+            };
+
+            const toggleFavorite = () => {
+                if (!currentSong.value.songId) {
+                    showToast("请先选择一首歌", "error");
+                    return;
+                }
+                if (isCurrentFavorited.value) {
+                    removeFavorite(currentSong.value.songId);
+                } else {
+                    addFavorite(currentSong.value.songId);
+                }
+            };
+
+            // 收藏/取消收藏指定歌曲（播放记录、本地歌曲等列表里的收藏按钮用）
+            const toggleFavoriteFor = (songId) => {
+                if (!songId) return;
+                if (isFavorited(songId)) {
+                    removeFavorite(songId);
+                } else {
+                    addFavorite(songId);
+                }
+            };
+
+            // 删除单条播放记录（从数据库 t_play_history 删除并刷新播放记录列表）
+            const removeHistory = (record) => {
+                if (!record) return;
+                axios.post('/api/history/remove', {
+                    historyId: record.historyId ?? null,
+                    songId: record.songId,
+                    playTime: record.playTime ?? null
+                }).then(res => {
+                    showToast(res.data.msg || '已删除播放记录', res.data.code === 200 ? 'success' : 'error');
+                    fetchHistory();
+                }).catch(err => {
+                    console.error("删除播放记录失败:", err);
+                    showToast("删除播放记录失败", "error");
+                });
+            };
+
+            // 进度条
             const onTimeUpdate = () => {
-                if (audioPlayer.value) currentTime.value = audioPlayer.value.currentTime;
+                if (audioPlayer.value) {
+                    currentTime.value = audioPlayer.value.currentTime;
+                    syncLyricIndex(currentTime.value);
+                }
             };
             const onLoadedMetadata = () => {
                 if (audioPlayer.value) duration.value = audioPlayer.value.duration || 0;
@@ -295,42 +2268,55 @@
                     currentTime.value = time;
                 }
             };
-            // 用原生 play/pause 事件同步状态，保证暂停/自动切歌时按钮和封面动画都正确
-            // 记录播放历史：同一首歌只记一次（暂停后继续播不算新一次）
-            let lastRecordedSongId = null;
+
             const onPlay = () => {
                 isPlaying.value = true;
                 const songId = currentSong.value.songId;
-                if (songId && songId !== lastRecordedSongId) {
-                    lastRecordedSongId = songId;
-                    axios.post('/api/history/add', { userId: 1, songId: songId })
-                        .catch(err => console.error("记录播放历史失败:", err));
+                if (songId && pendingHistoryRecord) {
+                    pendingHistoryRecord = false;
+                    recordPlayHistory(songId);
                 }
             };
             const onPause = () => { isPlaying.value = false; };
 
-            // 页面加载时请求歌单
+            // 页面加载：先应用外观设置，再用本地存的 token 恢复上次的登录状态
             onMounted(() => {
-                axios.get('/api/playlist/1')
+                loadSettings();
+
+                let savedToken = '';
+                try { savedToken = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { savedToken = ''; }
+                if (!savedToken) {
+                    return;   // 没登录过就停在登录遮罩上，等用户登录/注册
+                }
+                // 带上 token 问后端"我是谁"：token 过期/被拉黑会回 401，
+                // 由 axios 拦截器自动清本地并回到登录界面
+                setToken(savedToken);
+                axios.get('/api/auth/me')
                     .then(res => {
-                        songList.value = res.data;
-                        if (songList.value.length > 0) {
-                            currentSong.value = songList.value[0];
-                            fetchComments(currentSong.value.songId);
+                        const d = res.data || {};
+                        if (d.code === 200 && d.data) {
+                            setUser({ userId: d.data.userId, username: d.data.username }, savedToken);
+                            loadData();
+                        } else {
+                            clearSession();
                         }
                     })
                     .catch(err => {
-                        console.error("请求后端失败:", err);
-                        alert("获取数据失败，请检查后端是否启动以及数据库配置！");
+                        console.error('恢复登录状态失败:', err);
+                        clearSession();
                     });
             });
 
-            // 点击某首歌播放
+            // 点击某首歌播放（无论是从歌单、收藏、历史还是本地点击，都会播放并更新播放记录）
             const playSong = (song) => {
+                if (!song || !song.songId) return;
                 currentSong.value = song;
                 fetchComments(song.songId);
+                fetchLyrics(song);              // 换歌就重新取歌词
+                pendingHistoryRecord = true; // 每次点歌都记一次播放历史（本地歌也一样）
                 nextTick(() => {
                     const audio = audioPlayer.value;
+                    if (!audio) return;
                     audio.src = song.audioUrl;
                     audio.currentTime = 0;
                     audio.play().catch(e => console.log("播放被拦截或链接失效", e));
@@ -339,20 +2325,46 @@
 
             // 自动下一首
             const nextSong = () => {
-                if (songList.value.length > 0) {
-                    let currentIndex = songList.value.findIndex(s => s.songId === currentSong.value.songId);
-                    let nextIndex = (currentIndex + 1) % songList.value.length;
-                    playSong(songList.value[nextIndex]);
+                let list;
+                if (activeTab.value === 'favorites' && favoriteList.value.length > 0) {
+                    list = favoriteList.value;
+                } else if (activeTab.value === 'local' && localSongs.value.length > 0) {
+                    list = localSongs.value;
+                } else {
+                    list = songList.value;
+                }
+                if (list.length > 0) {
+                    let currentIndex = list.findIndex(s => s.songId === currentSong.value.songId);
+                    let nextIndex = currentIndex >= 0 ? (currentIndex + 1) % list.length : 0;
+                    playSong(list[nextIndex]);
                 }
             };
 
             return {
-                songList, currentSong, isPlaying, audioPlayer,
-                currentTime, duration,
+                activeTab, switchTab,
+                songList, favoriteList, historyList, localSongs,
+                // 导入本地音频 / 下载
+                fileInput, uploading, uploadTip, pickFiles, onFilesPicked,
+                isImported, renameSong, triggerDownload, downloadSearchSong,
+                downloadList, downloadTip, fetchDownloads,
+                searchKeyword, searchResults, searchLoading, doSearch,
+                playSearchSong, toggleFavoriteForSearch,
+                currentSong, isPlaying, isCurrentFavorited, audioPlayer,
+                currentTime, duration, toastMsg, toastType,
                 comments, newComment, fetchComments, submitComment,
-                formatTime, togglePlay, seek,
+                fetchFavorites, fetchHistory, fetchLocalSongs,
+                formatTime, formatDateTime, togglePlay, seek,
+                lyricLines, lyricIndex, lyricLoading, lyricTip, lyricsBox,
+                fetchLyrics, seekToLyric,
                 onTimeUpdate, onLoadedMetadata, onPlay, onPause,
-                playSong, nextSong, addFavorite
+                playSong, nextSong, addFavorite, removeFavorite, toggleFavorite,
+                isFavorited, toggleFavoriteFor, removeHistory,
+                // 登录 / 注册 / 设置
+                currentUser, authMode, authForm, authLoading, authError,
+                codeSending, codeCountdown, lastDevCode, sendCode,
+                submitAuth, switchAuthMode, logout,
+                showSettings, openSettings, settings, themes, fontSizes,
+                applyTheme, applyFontScale, resetSettings
             };
         }
     }).mount('#app');

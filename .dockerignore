@@ -1,0 +1,17 @@
+# 打进 Docker 镜像时不需要的东西（能明显缩小构建上下文、加快上传）
+target/
+.idea/
+*.iml
+*.iws
+*.ipr
+.git/
+.gitignore
+uploads/
+public-url.txt
+start-public.cmd
+start-public.ps1
+free-8080.cmd
+*.md
+docs/
+README-运行说明.md
+DEPLOY-云端部署.md

@@ -15,25 +15,37 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 联网搜索：
- * 1) GET /api/search?keyword=xxx  —— 后端代理网易云公开搜索接口，把歌名/歌手/专辑/播放地址返回给前端；
- * 2) POST /api/song/import       —— 把搜到的歌写入 t_song（按 audio_url 去重），返回数据库里的真实 song_id。
+ * 1) GET /api/search?keyword=xxx —— 后端依次尝试多个音乐搜索源，把歌名/歌手/专辑/播放地址返回给前端；
+ * 2) POST /api/song/import      —— 把搜到的歌写入 t_song 表（按 audio_url 去重），返回数据库里的真实 song_id。
  * 入库之后再播放，播放记录 / 收藏 / 评论都能复用现有的接口。
+ *
+ * 为什么要有多个源：网易云公开搜索接口对海外机房 IP（Render 在新加坡）会返回空结果，
+ * 而项目又部署在云端，所以就按「网易云直连 → 公共镜像 → iTunes」顺序兜底。
  */
 @RestController
 @RequestMapping("/api")
 @CrossOrigin
 public class SearchController {
 
+    private static final String UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
 
     public SearchController(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
@@ -49,49 +61,172 @@ public class SearchController {
             result.put("data", new ArrayList<>());
             return result;
         }
-        try {
-            String url = "https://music.163.com/api/search/get?s="
-                    + URLEncoder.encode(kw, StandardCharsets.UTF_8)
-                    + "&type=1&offset=0&limit=20";
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                    .header("Referer", "https://music.163.com/")
-                    .GET()
-                    .build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-            JsonNode root = objectMapper.readTree(response.body());
-            JsonNode songs = root.path("result").path("songs");
-
-            List<Map<String, Object>> list = new ArrayList<>();
-            if (songs.isArray()) {
-                for (JsonNode s : songs) {
-                    long neteaseId = s.path("id").asLong();
-                    if (neteaseId <= 0) {
-                        continue;
-                    }
-                    Map<String, Object> item = new LinkedHashMap<>();
-                    item.put("neteaseId", neteaseId);
-                    item.put("songName", s.path("name").asText());
-                    item.put("artistName", joinArtistNames(s.path("artists")));
-                    item.put("album", s.path("album").path("name").asText());
-                    item.put("duration", s.path("duration").asLong() / 1000); // 毫秒 -> 秒
-                    item.put("fee", s.path("fee").asInt());                  // 0免费 / 1VIP / 8会员高音质
-                    // 网易云外链播放地址（免费歌曲可用；VIP/版权受限歌曲会 302 到 404）
-                    item.put("audioUrl", "https://music.163.com/song/media/outer/url?id=" + neteaseId + ".mp3");
-                    item.put("coverUrl", "");
-                    list.add(item);
+        for (String source : new String[]{"netease", "vkeys", "gdstudio", "itunes"}) {
+            try {
+                List<Map<String, Object>> list = searchFrom(source, kw);
+                System.out.println("[搜索] 源=" + source + " 关键词=" + kw + " 条数=" + list.size());
+                if (!list.isEmpty()) {
+                    result.put("code", 200);
+                    result.put("source", source);
+                    result.put("data", list);
+                    return result;
                 }
+            } catch (Exception e) {
+                System.out.println("[搜索] 源=" + source + " 失败：" + e);
             }
-            result.put("code", 200);
-            result.put("data", list);
-        } catch (Exception e) {
-            result.put("code", 500);
-            result.put("msg", "联网搜索失败：" + e.getMessage());
-            result.put("data", new ArrayList<>());
         }
+        result.put("code", 200);
+        result.put("source", "none");
+        result.put("msg", "没有找到相关歌曲");
+        result.put("data", new ArrayList<>());
         return result;
+    }
+
+    private List<Map<String, Object>> searchFrom(String source, String kw) throws Exception {
+        return switch (source) {
+            case "netease" -> fromNetease(kw);
+            case "vkeys" -> fromVkeys(kw);
+            case "gdstudio" -> fromGdstudio(kw);
+            default -> fromItunes(kw);
+        };
+    }
+
+    /** 源一：网易云官方公开搜索接口（国内网络/本地开发可用，海外机房可能返回空） */
+    private List<Map<String, Object>> fromNetease(String kw) throws Exception {
+        String url = "https://music.163.com/api/search/get?s="
+                + URLEncoder.encode(kw, StandardCharsets.UTF_8) + "&type=1&offset=0&limit=20";
+        JsonNode root = getJson(url, "https://music.163.com/");
+        List<Map<String, Object>> list = new ArrayList<>();
+        JsonNode songs = root.path("result").path("songs");
+        if (songs.isArray()) {
+            for (JsonNode s : songs) {
+                long id = s.path("id").asLong();
+                if (id <= 0) {
+                    continue;
+                }
+                list.add(song(String.valueOf(id), s.path("name").asText(),
+                        joinArtistNames(s.path("artists")), s.path("album").path("name").asText(),
+                        s.path("duration").asLong() / 1000, outerUrl(id), "", false));
+            }
+        }
+        return list;
+    }
+
+    /** 源二：公共镜像 api.vkeys.cn（返回网易云曲库，字段干净，海外可访问） */
+    private List<Map<String, Object>> fromVkeys(String kw) throws Exception {
+        String url = "https://api.vkeys.cn/v2/music/netease?word="
+                + URLEncoder.encode(kw, StandardCharsets.UTF_8) + "&num=20";
+        JsonNode root = getJson(url, null);
+        List<Map<String, Object>> list = new ArrayList<>();
+        JsonNode data = root.path("data");
+        if (data.isArray()) {
+            for (JsonNode s : data) {
+                long id = s.path("id").asLong();
+                if (id <= 0) {
+                    continue;
+                }
+                String cover = s.path("cover").asText("");
+                if (cover.startsWith("http://")) {
+                    cover = "https://" + cover.substring("http://".length());
+                }
+                list.add(song(String.valueOf(id), s.path("song").asText(), s.path("singer").asText(),
+                        s.path("album").asText(), 0, outerUrl(id), cover, false));
+            }
+        }
+        return list;
+    }
+
+    /** 源三：公共镜像 music-api.gdstudio.xyz（同样是网易云曲库） */
+    private List<Map<String, Object>> fromGdstudio(String kw) throws Exception {
+        String url = "https://music-api.gdstudio.xyz/api.php?types=search&source=netease&name="
+                + URLEncoder.encode(kw, StandardCharsets.UTF_8) + "&count=20";
+        JsonNode root = getJson(url, null);
+        List<Map<String, Object>> list = new ArrayList<>();
+        if (root.isArray()) {
+            for (JsonNode s : root) {
+                String id = s.path("id").asText("");
+                if (id.isEmpty() || !id.chars().allMatch(Character::isDigit)) {
+                    continue;
+                }
+                String artists = "";
+                JsonNode arr = s.path("artist");
+                if (arr.isArray()) {
+                    StringBuilder sb = new StringBuilder();
+                    for (JsonNode a : arr) {
+                        if (sb.length() > 0) {
+                            sb.append("/");
+                        }
+                        sb.append(a.asText(""));
+                    }
+                    artists = sb.toString();
+                }
+                list.add(song(id, s.path("name").asText(), artists, s.path("album").asText(),
+                        0, outerUrl(Long.parseLong(id)), "", false));
+            }
+        }
+        return list;
+    }
+
+    /** 源四：Apple iTunes 公开搜索（全球可用、免 key，但只有 30 秒试听片段） */
+    private List<Map<String, Object>> fromItunes(String kw) throws Exception {
+        String url = "https://itunes.apple.com/search?term="
+                + URLEncoder.encode(kw, StandardCharsets.UTF_8) + "&media=music&entity=song&limit=20&country=CN";
+        JsonNode root = getJson(url, null);
+        List<Map<String, Object>> list = new ArrayList<>();
+        JsonNode results = root.path("results");
+        if (results.isArray()) {
+            for (JsonNode s : results) {
+                String preview = s.path("previewUrl").asText("");
+                String name = s.path("trackName").asText("");
+                if (preview.isEmpty() || name.isEmpty()) {
+                    continue;
+                }
+                String cover = s.path("artworkUrl100").asText("")
+                        .replace("100x100", "600x600");
+                Map<String, Object> item = song("itunes-" + s.path("trackId").asText(), name,
+                        s.path("artistName").asText(), s.path("collectionName").asText(),
+                        s.path("trackTimeMillis").asLong() / 1000, preview, cover, true);
+                list.add(item);
+            }
+        }
+        return list;
+    }
+
+    private Map<String, Object> song(String id, String name, String artist, String album,
+                                     long duration, String audioUrl, String coverUrl, boolean preview) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("neteaseId", id);
+        item.put("songName", name);
+        item.put("artistName", artist);
+        item.put("album", album);
+        item.put("duration", duration);
+        item.put("audioUrl", audioUrl);
+        item.put("coverUrl", coverUrl);
+        item.put("preview", preview);
+        return item;
+    }
+
+    /** 网易云外链播放地址：浏览器（在国内）直接拉取，服务端不用转发 */
+    private String outerUrl(long neteaseId) {
+        return "https://music.163.com/song/media/outer/url?id=" + neteaseId + ".mp3";
+    }
+
+    private JsonNode getJson(String url, String referer) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(Duration.ofSeconds(8))
+                .header("User-Agent", UA)
+                .header("Accept", "application/json, text/plain, */*")
+                .GET();
+        if (referer != null) {
+            builder.header("Referer", referer);
+        }
+        HttpResponse<String> response = httpClient.send(builder.build(),
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() >= 400) {
+            throw new IllegalStateException("HTTP " + response.statusCode());
+        }
+        return objectMapper.readTree(response.body());
     }
 
     /**
@@ -144,20 +279,16 @@ public class SearchController {
     }
 
     private String joinArtistNames(JsonNode artists) {
-        StringBuilder sb = new StringBuilder();
+        Set<String> names = new LinkedHashSet<>();
         if (artists.isArray()) {
             for (JsonNode a : artists) {
                 String name = a.path("name").asText("");
-                if (name.isEmpty()) {
-                    continue;
+                if (!name.isEmpty()) {
+                    names.add(name);
                 }
-                if (sb.length() > 0) {
-                    sb.append("/");
-                }
-                sb.append(name);
             }
         }
-        return sb.toString();
+        return String.join("/", names);
     }
 
     private String str(Map<String, Object> body, String key) {

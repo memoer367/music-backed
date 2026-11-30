@@ -16,45 +16,57 @@ public class MusicApplication {
     private static final int MAX_PORT = 8090;
 
     public static void main(String[] args) {
-        // 启动前先看一眼 8080 有没有人占着。
-        // 被占用（多半是上一次启动的实例还活着）就自动换一个空端口，而不是直接抛
-        // "Port 8080 was already in use" 让整个应用起不来。
+        // 启动前先确定端口。优先级：命令行/系统属性 > 环境变量 PORT（云平台用它指定端口）
+        // > 8080（空闲时）> 8080 之后第一个空闲端口。
+        // 之所以自己算：8080 被上一次没退干净的实例占着时，直接抛
+        // "Port 8080 was already in use" 会让整个应用起不来，换成空闲端口更友好。
         int port = pickPort(args);
+        System.setProperty("server.port", String.valueOf(port));
         if (port != DEFAULT_PORT) {
-            System.setProperty("server.port", String.valueOf(port));
             System.out.println("================================================================");
-            System.out.println(" 8080 已被占用（大概率是之前启动的实例还在跑），本次自动改用 " + port + " 端口。");
-            System.out.println(" 访问地址：http://localhost:" + port + "/");
-            System.out.println(" 如果想继续用 8080：先结束占用它的进程（项目根目录的双击 free-8080.cmd），再重启。");
+            System.out.println(" 本次使用端口 " + port + "（8080 被占用，或由 PORT 环境变量指定）。");
+            System.out.println(" 本机访问地址：http://localhost:" + port + "/");
+            System.out.println(" 想继续用 8080：先结束占用它的进程（项目根目录双击 free-8080.cmd），再重启。");
             System.out.println("================================================================");
-        } else {
-            System.setProperty("server.port", String.valueOf(DEFAULT_PORT));
         }
         SpringApplication.run(MusicApplication.class, args);
     }
 
-    /**
-     * 决定本次用哪个端口。
-     *
-     * <p>优先级：命令行/环境里显式指定的 server.port &gt; 8080（空闲时）&gt; 8080 之后第一个空闲端口。</p>
-     */
+    /** 决定本次用哪个端口。 */
     private static int pickPort(String[] args) {
-        // 1) 用户明确指定了端口（--server.port=8081 或 -Dserver.port=8081），听用户的
+        // 1) 命令行 / 系统属性里明确指定了端口（--server.port=8081 或 -Dserver.port=8081）
         int explicit = explicitPort(args);
         if (explicit > 0) {
             return explicit;
         }
-        // 2) 默认 8080 空闲就直接用
+        // 2) 云平台（Render 等）通过环境变量 PORT 指定端口，必须优先听它的
+        int fromEnv = envPort();
+        if (fromEnv > 0) {
+            return fromEnv;
+        }
+        // 3) 默认 8080 空闲就直接用
         if (isFree(DEFAULT_PORT)) {
             return DEFAULT_PORT;
         }
-        // 3) 往后找一个空闲的（隧道/局域网通知里会打印实际端口）
+        // 4) 往后找一个空闲的
         for (int p = DEFAULT_PORT + 1; p <= MAX_PORT; p++) {
             if (isFree(p)) {
                 return p;
             }
         }
         return DEFAULT_PORT; // 都被占了就交给 Spring 去报错，至少错误信息是真的
+    }
+
+    private static int envPort() {
+        String value = System.getenv("PORT");
+        if (value == null || value.isBlank()) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     private static int explicitPort(String[] args) {

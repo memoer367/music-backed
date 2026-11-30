@@ -1,4 +1,4 @@
-﻿-- ============================================================
+-- ============================================================
 -- 云端初始化脚本（Aiven MySQL / 任意 MySQL 8 都能跑）
 --
 -- 用法：在云数据库的 SQL 控制台里，把本文件从头到尾执行一遍。
@@ -227,7 +227,7 @@ INSERT INTO `t_comment` VALUES (2,1,'七里香',1,'admin','Good','2026-11-24 16:
 INSERT INTO `t_comment` VALUES (4,1,'七里香',1,'admin','hello','2026-11-24 16:59:53','周杰伦');
 INSERT INTO `t_comment` VALUES (5,1,'七里香',1,'admin','1','2026-11-24 17:26:27','周杰伦');
 INSERT INTO `t_comment` VALUES (6,6,'Love Love Love (live)',1,'admin','1','2026-11-30 17:23:59','刘耀文');
-INSERT INTO `t_download` VALUES (1,6,1,'sectest_auto','七里香','周杰伦','2026-11-30 18:13:12');
+INSERT INTO `t_download` VALUES (1,1,1,'admin','七里香','周杰伦','2026-11-30 18:13:12');
 INSERT INTO `t_favorite` VALUES (3,1,'admin',1,'七里香','2026-11-30 10:08:49','周杰伦');
 INSERT INTO `t_favorite` VALUES (4,1,'admin',3,'当你','2026-11-30 10:56:37','林俊杰');
 INSERT INTO `t_favorite` VALUES (5,1,'admin',6,'Love Love Love (live)','2026-11-30 16:59:52','刘耀文');

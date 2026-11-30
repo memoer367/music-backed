@@ -3,16 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <title>仿QQ音乐播放器</title>
-    <!-- 引入 Vue3 和 Axios -->
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
-    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <!-- 引入 Vue3 和 Axios（用本地文件，避免 CDN 被墙/加载失败，导致页面把 {{ }} 原样显示出来） -->
+    <script src="js/vue.global.js"></script>
+    <script src="js/axios.min.js"></script>
     <style>
         * {
             box-sizing: border-box;
         }
         body {
-            background: #1e1e1e;
-            color: #fff;
+            background: #f4f5f7;
+            color: #333;
             font-family: 'Microsoft YaHei', sans-serif;
             display: flex;
             justify-content: center;
@@ -24,10 +24,10 @@
         .player {
             width: 920px;
             max-width: 100%;
-            background: #2c2c2c;
+            background: #ffffff;
             border-radius: 20px;
             padding: 30px;
-            box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+            box-shadow: 0 12px 36px rgba(0,0,0,0.12);
             position: relative;
         }
         .player-main {
@@ -39,7 +39,7 @@
             width: 330px;
             flex-shrink: 0;
             text-align: center;
-            border-right: 1px solid #444;
+            border-right: 1px solid #ececec;
             padding-right: 30px;
         }
         .cover-container {
@@ -47,9 +47,9 @@
             height: 240px;
             margin: 0 auto;
             border-radius: 50%;
-            background: #111;
+            background: #f0f0f0;
             padding: 10px;
-            box-shadow: 0 0 20px rgba(49, 194, 124, 0.2);
+            box-shadow: 0 0 20px rgba(49, 194, 124, 0.25);
         }
         .cover {
             width: 100%;
@@ -67,7 +67,7 @@
         }
         .song-info { margin-top: 20px; }
         .song-title { font-size: 22px; color: #31c27c; font-weight: bold; margin-bottom: 5px; }
-        .song-artist { color: #aaa; font-size: 16px; }
+        .song-artist { color: #888; font-size: 16px; }
 
         /* 播放控制区 */
         .player-controls { margin-top: 18px; }
@@ -78,7 +78,7 @@
         }
         .time {
             font-size: 12px;
-            color: #aaa;
+            color: #999;
             min-width: 36px;
             text-align: center;
         }
@@ -88,7 +88,7 @@
             appearance: none;
             height: 6px;
             border-radius: 3px;
-            background: #444;
+            background: #e8e8e8;
             outline: none;
             cursor: pointer;
         }
@@ -130,23 +130,23 @@
         .nav-tabs {
             display: flex;
             gap: 10px;
-            border-bottom: 1px solid #444;
+            border-bottom: 1px solid #ececec;
             padding-bottom: 12px;
             margin-bottom: 12px;
         }
         .tab-btn {
             padding: 8px 16px;
             border-radius: 20px;
-            background: #383838;
-            color: #ccc;
+            background: #f0f0f0;
+            color: #555;
             font-size: 14px;
             border: none;
             cursor: pointer;
             transition: all 0.2s;
         }
         .tab-btn:hover {
-            background: #464646;
-            color: #fff;
+            background: #e4e4e4;
+            color: #333;
         }
         .tab-btn.active {
             background: #31c27c;
@@ -165,18 +165,18 @@
         .panel-header h2 {
             margin: 0;
             font-size: 16px;
-            color: #ddd;
+            color: #333;
         }
         .refresh-btn {
             padding: 4px 12px;
             font-size: 12px;
-            background: #3d3d3d;
-            color: #ccc;
+            background: #f0f0f0;
+            color: #555;
             border-radius: 14px;
         }
         .refresh-btn:hover {
-            background: #4e4e4e;
-            color: #fff;
+            background: #e4e4e4;
+            color: #333;
         }
         .list-scroll {
             flex: 1;
@@ -199,10 +199,10 @@
             justify-content: space-between;
             align-items: center;
             gap: 12px;
-            background: #333;
+            background: #f6f7f9;
         }
         .song-item:hover {
-            background: #3d3d3d;
+            background: #ecf4f0;
         }
         .song-item.active {
             background: #31c27c;
@@ -248,16 +248,28 @@
             background: rgba(0, 0, 0, 0.25);
         }
         .mini-btn.danger {
-            background: #ff5c5c;
+            background: #b8b8b8;
         }
         .mini-btn.danger:hover {
             background: #e04848;
+        }
+        .mini-btn.fav {
+            background: #ff5c5c;
+        }
+        .mini-btn.fav:hover {
+            background: #e04848;
+        }
+        .mini-btn.fav.off {
+            background: #b5b5b5;
+        }
+        .mini-btn.fav.off:hover {
+            background: #c9c9c9;
         }
 
         /* 评论区 */
         .comment-section {
             margin-top: 24px;
-            border-top: 1px solid #444;
+            border-top: 1px solid #ececec;
             padding-top: 16px;
         }
         .comment-input-row {
@@ -269,9 +281,9 @@
             flex: 1;
             padding: 9px 12px;
             border-radius: 8px;
-            border: 1px solid #4a4a4a;
-            background: #222;
-            color: #fff;
+            border: 1px solid #ddd;
+            background: #fff;
+            color: #333;
             outline: none;
         }
         .comment-input-row input:focus {
@@ -280,7 +292,7 @@
         .comment-item {
             margin-bottom: 10px;
             font-size: 14px;
-            background: #333;
+            background: #f6f7f9;
             padding: 8px 12px;
             border-radius: 8px;
         }
@@ -307,7 +319,7 @@
             padding: 10px 18px;
             border-radius: 10px;
             font-size: 14px;
-            box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
             z-index: 999;
         }
         .toast.error {
@@ -354,7 +366,7 @@
             </div>
         </div>
 
-        <!-- 右侧多界面切换区：歌单 / 收藏歌曲 / 播放记录 -->
+        <!-- 右侧多界面切换区：歌单 / 收藏歌曲 / 播放记录 / 本地歌曲 -->
         <div class="right-panel">
             <div class="nav-tabs">
                 <button class="tab-btn"
@@ -371,6 +383,11 @@
                         :class="{ active: activeTab === 'history' }"
                         @click="switchTab('history')">
                     🕒 播放记录 ({{ historyList.length }})
+                </button>
+                <button class="tab-btn"
+                        :class="{ active: activeTab === 'local' }"
+                        @click="switchTab('local')">
+                    💾 本地歌曲 ({{ localSongs.length }})
                 </button>
             </div>
 
@@ -448,7 +465,36 @@
                         </div>
                         <div class="item-actions">
                             <button class="mini-btn play" @click.stop="playSong(item)">▶ 播放</button>
+                            <button class="mini-btn fav" :class="{ off: isFavorited(item.songId) }"
+                                    @click.stop="toggleFavoriteFor(item.songId)">
+                                {{ isFavorited(item.songId) ? '💔 已收藏' : '❤ 收藏' }}
+                            </button>
                             <button class="mini-btn danger" @click.stop="removeHistory(item)">删除</button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- 4. 本地歌曲界面 -->
+            <template v-else-if="activeTab === 'local'">
+                <div class="panel-header">
+                    <h2>💾 本地歌曲</h2>
+                    <span style="font-size: 12px; color: #999;">本机文件</span>
+                </div>
+                <div class="list-scroll">
+                    <div v-for="song in localSongs" :key="song.songId"
+                         class="song-item" :class="{ active: currentSong.songId === song.songId }"
+                         @click="playSong(song)">
+                        <div class="song-item-info">
+                            <div class="song-item-title">{{ song.songName }}</div>
+                            <div class="song-item-meta">{{ song.artistName }} · 本地文件</div>
+                        </div>
+                        <div class="item-actions">
+                            <button class="mini-btn play" @click.stop="playSong(song)">▶ 播放</button>
+                            <button class="mini-btn fav" :class="{ off: isFavorited(song.songId) }"
+                                    @click.stop="toggleFavoriteFor(song.songId)">
+                                {{ isFavorited(song.songId) ? '💔 已收藏' : '❤ 收藏' }}
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -480,16 +526,23 @@
 </div>
 
 <script>
+    // 如果直接双击打开 HTML（file://），/api 的相对路径会指向本地文件而拿不到数据；
+    // 这里兜底指向本机后端，保证无论用 file:// 还是 http://localhost:8080 打开都能请求到数据
+    if (location.protocol === 'file:') {
+        axios.defaults.baseURL = 'http://localhost:8080';
+    }
     const { createApp, ref, computed, onMounted, nextTick } = Vue;
 
     createApp({
         setup() {
             const USER_ID = 1;
 
-            const activeTab = ref('playlist'); // 'playlist' | 'favorites' | 'history'
+            const activeTab = ref('playlist'); // 'playlist' | 'favorites' | 'history' | 'local'
             const songList = ref([]);
             const favoriteList = ref([]);
             const historyList = ref([]);
+            // 本地歌曲（从数据库 t_song 里查 audio_url 以 /music/ 开头的记录）
+            const localSongs = ref([]);
             const currentSong = ref({});
             const isPlaying = ref(false);
             const audioPlayer = ref(null);
@@ -513,11 +566,14 @@
             const comments = ref([]);
             const newComment = ref('');
 
+            // 判断某首歌是否已收藏（供各列表里的收藏按钮复用）
+            const isFavorited = (songId) => {
+                if (!songId) return false;
+                return favoriteList.value.some(f => f.songId === songId);
+            };
+
             // 当前歌曲是否已收藏
-            const isCurrentFavorited = computed(() => {
-                if (!currentSong.value.songId) return false;
-                return favoriteList.value.some(f => f.songId === currentSong.value.songId);
-            });
+            const isCurrentFavorited = computed(() => isFavorited(currentSong.value.songId));
 
             // 标记“下一次 play 事件需要写入播放历史”（暂停后继续播放不重复写入；每次点击播放歌曲会重置为 true）
             let pendingHistoryRecord = true;
@@ -541,12 +597,20 @@
                     .catch(err => console.error("获取播放记录失败:", err));
             };
 
+            const fetchLocalSongs = () => {
+                return axios.get('/api/local-songs')
+                    .then(res => { localSongs.value = res.data || []; })
+                    .catch(err => console.error("获取本地歌曲失败:", err));
+            };
+
             const switchTab = (tab) => {
                 activeTab.value = tab;
                 if (tab === 'favorites') {
                     fetchFavorites();
                 } else if (tab === 'history') {
                     fetchHistory();
+                } else if (tab === 'local') {
+                    fetchLocalSongs();
                 }
             };
 
@@ -647,6 +711,16 @@
                 }
             };
 
+            // 收藏/取消收藏指定歌曲（播放记录、本地歌曲等列表里的收藏按钮用）
+            const toggleFavoriteFor = (songId) => {
+                if (!songId) return;
+                if (isFavorited(songId)) {
+                    removeFavorite(songId);
+                } else {
+                    addFavorite(songId);
+                }
+            };
+
             // 删除单条播放记录（从数据库 t_play_history 删除并刷新播放记录列表）
             const removeHistory = (record) => {
                 if (!record) return;
@@ -689,7 +763,7 @@
             };
             const onPause = () => { isPlaying.value = false; };
 
-            // 页面加载时请求歌单、收藏列表、播放记录
+            // 页面加载时请求歌单、收藏列表、播放记录、本地歌曲
             onMounted(() => {
                 axios.get('/api/playlist/1')
                     .then(res => {
@@ -705,14 +779,15 @@
                     });
                 fetchFavorites();
                 fetchHistory();
+                fetchLocalSongs();
             });
 
-            // 点击某首歌播放（无论是从歌单、收藏还是历史点击，都会播放并更新播放记录）
+            // 点击某首歌播放（无论是从歌单、收藏、历史还是本地点击，都会播放并更新播放记录）
             const playSong = (song) => {
                 if (!song || !song.songId) return;
                 currentSong.value = song;
                 fetchComments(song.songId);
-                pendingHistoryRecord = true;
+                pendingHistoryRecord = true; // 每次点歌都记一次播放历史（本地歌也一样）
                 nextTick(() => {
                     const audio = audioPlayer.value;
                     if (!audio) return;
@@ -724,9 +799,14 @@
 
             // 自动下一首
             const nextSong = () => {
-                const list = activeTab.value === 'favorites' && favoriteList.value.length > 0
-                    ? favoriteList.value
-                    : songList.value;
+                let list;
+                if (activeTab.value === 'favorites' && favoriteList.value.length > 0) {
+                    list = favoriteList.value;
+                } else if (activeTab.value === 'local' && localSongs.value.length > 0) {
+                    list = localSongs.value;
+                } else {
+                    list = songList.value;
+                }
                 if (list.length > 0) {
                     let currentIndex = list.findIndex(s => s.songId === currentSong.value.songId);
                     let nextIndex = currentIndex >= 0 ? (currentIndex + 1) % list.length : 0;
@@ -736,14 +816,15 @@
 
             return {
                 activeTab, switchTab,
-                songList, favoriteList, historyList,
+                songList, favoriteList, historyList, localSongs,
                 currentSong, isPlaying, isCurrentFavorited, audioPlayer,
                 currentTime, duration, toastMsg, toastType,
                 comments, newComment, fetchComments, submitComment,
-                fetchFavorites, fetchHistory,
+                fetchFavorites, fetchHistory, fetchLocalSongs,
                 formatTime, formatDateTime, togglePlay, seek,
                 onTimeUpdate, onLoadedMetadata, onPlay, onPause,
-                playSong, nextSong, addFavorite, removeFavorite, toggleFavorite, removeHistory
+                playSong, nextSong, addFavorite, removeFavorite, toggleFavorite,
+                isFavorited, toggleFavoriteFor, removeHistory
             };
         }
     }).mount('#app');

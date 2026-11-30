@@ -17,14 +17,21 @@ public class SongController {
     private JdbcTemplate jdbcTemplate;
 
     // 前端请求路径：http://localhost:8080/api/playlist/1
-    // 改造点：多表 JOIN 已封装进视图 v_playlist_detail，这里直接查视图
     @GetMapping("/playlist/{id}")
     public List<Song> getPlaylistSongs(@PathVariable Integer id) {
-        // 视图替我们完成了 playlist -> playlist_song -> song 的三表 JOIN
-        // 注意：仍要 AS 别名，因为 BeanPropertyRowMapper 不会把下划线列名映射成驼峰属性
         String sql = "SELECT song_id AS songId, song_name AS songName, " +
                 "artist_name AS artistName, audio_url AS audioUrl, cover_url AS coverUrl " +
                 "FROM v_playlist_detail WHERE playlist_id = ?";
         return jdbcTemplate.query(sql, new BeanPropertyRowMapper<>(Song.class), id);
+    }
+
+    // 前端请求路径：http://localhost:8080/api/local-songs
+    // 本地歌曲 = t_song 里 audio_url 以 /music/ 开头的记录（文件在 static/music/ 下）
+    @GetMapping("/local-songs")
+    public List<Song> getLocalSongs() {
+        String sql = "SELECT song_id AS songId, song_name AS songName, " +
+                "artist_name AS artistName, audio_url AS audioUrl, cover_url AS coverUrl " +
+                "FROM t_song WHERE audio_url LIKE '/music/%' ORDER BY song_id";
+        return jdbcTemplate.query(sql, new BeanPropertyRowMapper<>(Song.class));
     }
 }

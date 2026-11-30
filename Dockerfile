@@ -9,9 +9,10 @@
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /build
 
-# 先只拷 pom.xml 并预下载依赖，改代码时这一层能复用缓存
+# 先只拷 pom.xml 并预下载依赖，改代码时这一层能复用缓存。
+# 末尾 || true：预下载只是个优化，万一某个可选依赖拉不到，也不要因此让整个构建失败。
 COPY pom.xml .
-RUN mvn -B -q dependency:go-offline
+RUN mvn -B -q dependency:go-offline || true
 
 # 再拷源码编译打包（跳过测试）
 COPY src ./src
